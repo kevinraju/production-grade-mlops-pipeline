@@ -1,97 +1,111 @@
 
-"""Load and validate the raw Telco customer churn dataset."""
-
 from pathlib import Path
-
 import pandas as pd
 
 
-# Project root: production-grade-mlops-pipeline/
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 DEFAULT_DATA_PATH = (
-    PROJECT_ROOT / "data" / "raw" / "Telco-Customer-Churn.csv"
+    PROJECT_ROOT
+    / "data"
+    / "raw"
+    / "Telecom_customer_churn.csv"
 )
 
-REQUIRED_COLUMNS = {
-    "customerID",
-    "gender",
-    "SeniorCitizen",
-    "Partner",
-    "Dependents",
-    "tenure",
-    "Contract",
-    "MonthlyCharges",
-    "TotalCharges",
-    "Churn",
-}
-
-VALID_CHURN_VALUES = {"Yes", "No"}
+TARGET_COLUMN = "churn"
+ID_COLUMN = "Customer_ID"
 
 
-def load_dataset(file_path: Path = DEFAULT_DATA_PATH) -> pd.DataFrame:
-    """Load the raw CSV file and validate its structure."""
+def load_dataset(file_path=DEFAULT_DATA_PATH):
+
+    file_path = Path(file_path)
 
     if not file_path.exists():
         raise FileNotFoundError(
             f"Dataset not found: {file_path}"
         )
 
-    # Read customer records without modifying the original CSV.
     dataframe = pd.read_csv(file_path)
-    
-    # Convert whitespace-only cells into proper missing values.
-    dataframe = dataframe.replace(r"^\s*$", pd.NA, regex=True)
 
     if dataframe.empty:
-        raise ValueError("The dataset contains no customer records.")
+        raise ValueError("Dataset is empty.")
 
-    # Ensure all expected columns are available.
-    missing_columns = REQUIRED_COLUMNS - set(dataframe.columns)
-
-    if missing_columns:
+    if dataframe.shape[0] < 100000:
         raise ValueError(
-            f"Missing required columns: {sorted(missing_columns)}"
+            f"Expected at least 100,000 records, "
+            f"but found {len(dataframe)}."
         )
 
-    # Validate the target labels.
-    actual_labels = set(dataframe["Churn"].dropna().unique())
-
-    if not actual_labels.issubset(VALID_CHURN_VALUES):
+    if TARGET_COLUMN not in dataframe.columns:
         raise ValueError(
-            f"Unexpected churn labels: {actual_labels}"
+            f"Missing target column: {TARGET_COLUMN}"
         )
 
-    # Customer IDs should uniquely identify records.
-    if dataframe["customerID"].duplicated().any():
+    if ID_COLUMN not in dataframe.columns:
+        raise ValueError(
+            f"Missing customer ID column: {ID_COLUMN}"
+        )
+
+    if dataframe[ID_COLUMN].isnull().any():
+        raise ValueError("Customer IDs contain missing values.")
+
+    if dataframe[ID_COLUMN].duplicated().any():
         raise ValueError("Duplicate customer IDs detected.")
+
+    if dataframe[TARGET_COLUMN].isnull().any():
+        raise ValueError("Churn target contains missing values.")
+
+    valid_targets = {0, 1}
+
+    actual_targets = set(
+        dataframe[TARGET_COLUMN].unique()
+    )
+
+    if not actual_targets.issubset(valid_targets):
+        raise ValueError(
+            f"Unexpected churn labels: {actual_targets}"
+        )
 
     return dataframe
 
 
-def print_dataset_summary(dataframe: pd.DataFrame) -> None:
-    """Display a summary of the ingested dataset."""
+def print_dataset_summary(dataframe):
 
-    print("\nDATA INGESTION REPORT")
-    print("=" * 40)
+    print("\nDATASET INGESTION REPORT")
+    print("-" * 40)
 
     print(f"Total records: {len(dataframe)}")
     print(f"Total columns: {len(dataframe.columns)}")
 
-    print("\nMISSING VALUES")
-    print("-" * 40)
+    print(
+        f"Unique customers: "
+        f"{dataframe[ID_COLUMN].nunique()}"
+    )
 
-    missing_values = dataframe.isnull().sum()
-    missing_values = missing_values[missing_values > 0]
+    print(
+        f"Missing values: "
+        f"{dataframe.isnull().sum().sum()}"
+    )
 
-    if missing_values.empty:
-        print("No missing values found.")
-    else:
-        print(missing_values.to_string())
+    print("\nChurn distribution:")
+    print(dataframe[TARGET_COLUMN].value_counts())
 
-    print("\nCHURN DISTRIBUTION")
-    print("-" * 40)
+    print("\nChurn percentages:")
+    print(
+        dataframe[TARGET_COLUMN]
+        .value_counts(normalize=True)
+        .mul(100)
+        .round(2)
+    )
 
-    print(dataframe["Churn"].value_counts().to_string())
+    print("\nINGESTION COMPLETED SUCCESSFULLY")
 
-    print("\nDATA INGESTION COMPLETED SUCCESSFULLY")
+
+def main():
+
+    dataframe = load_dataset()
+    print_dataset_summary(dataframe)
+
+
+if __name__ == "__main__":
+    main()
