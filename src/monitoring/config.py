@@ -1,0 +1,22 @@
+
+"""Configuration for model monitoring."""
+
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+MONITORING_DIR = (
+    PROJECT_ROOT
+    / "reports"
+    / "monitoring"
+)
+
+PREDICTION_LOG_PATH = (
+    MONITORING_DIR
+    / "predictions.jsonl"
+)
+
+API_REQUEST_LOG_PATH = (
+    MONITORING_DIR
+    / "api_requests.jsonl"
+)

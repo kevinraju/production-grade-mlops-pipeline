@@ -42,3 +42,10 @@ mlflow.db
 mlflow.db-*
 mlartifacts/
 mlruns/
+
+# Local API test payload (contains customer feature data)
+api_test_request.json
+
+# Runtime monitoring data and generated reports
+reports/monitoring/*.jsonl
+reports/monitoring/monitoring_summary.json
