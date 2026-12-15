@@ -36,3 +36,9 @@ logs/
 # Operating system
 .DS_Store
 Thumbs.db
+
+# MLflow tracking database and artifacts
+mlflow.db
+mlflow.db-*
+mlartifacts/
+mlruns/
