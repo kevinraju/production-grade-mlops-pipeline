@@ -39,6 +39,9 @@ def load_dataset(file_path: Path = DEFAULT_DATA_PATH) -> pd.DataFrame:
 
     # Read customer records without modifying the original CSV.
     dataframe = pd.read_csv(file_path)
+    
+    # Convert whitespace-only cells into proper missing values.
+    dataframe = dataframe.replace(r"^\s*$", pd.NA, regex=True)
 
     if dataframe.empty:
         raise ValueError("The dataset contains no customer records.")
