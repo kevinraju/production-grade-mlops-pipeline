@@ -1,5 +1,5 @@
 
-"""Clean and validate the Telco customer churn dataset."""
+"""Clean and validate the 100K telecom customer churn dataset."""
 
 from pathlib import Path
 
@@ -11,81 +11,142 @@ from src.data_ingestion.ingest import load_dataset
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 OUTPUT_PATH = (
-    PROJECT_ROOT / "data" / "processed" / "telco_churn_cleaned.csv"
+    PROJECT_ROOT
+    / "data"
+    / "processed"
+    / "telecom_churn_cleaned.csv"
 )
+
+TARGET_COLUMN = "churn"
+ID_COLUMN = "Customer_ID"
 
 
 def clean_dataset(dataframe: pd.DataFrame) -> pd.DataFrame:
-    """Clean customer records without modifying the original dataset."""
+    """Clean customer data while preserving all customer records."""
 
     cleaned = dataframe.copy()
 
-    # Convert TotalCharges to numeric.
-    # Invalid or whitespace-only values become NaN.
-    cleaned["TotalCharges"] = pd.to_numeric(
-        cleaned["TotalCharges"],
-        errors="coerce"
-    )
+    original_records = len(cleaned)
 
-    missing_before = cleaned["TotalCharges"].isna().sum()
+    # Validate required columns.
+    required_columns = {TARGET_COLUMN, ID_COLUMN}
 
-    # Replace missing values with the median of valid TotalCharges.
-    median_total_charges = cleaned["TotalCharges"].median()
+    missing_columns = required_columns - set(cleaned.columns)
 
-    cleaned["TotalCharges"] = cleaned["TotalCharges"].fillna(
-        median_total_charges
-    )
+    if missing_columns:
+        raise ValueError(
+            f"Missing required columns: {missing_columns}"
+        )
 
-    # Convert numeric columns to appropriate data types.
-    cleaned["tenure"] = pd.to_numeric(
-        cleaned["tenure"], errors="raise"
-    ).astype("int64")
+    # Validate customer IDs.
+    if cleaned[ID_COLUMN].isnull().any():
+        raise ValueError("Customer IDs contain missing values.")
 
-    cleaned["SeniorCitizen"] = pd.to_numeric(
-        cleaned["SeniorCitizen"], errors="raise"
-    ).astype("int64")
+    duplicate_count = cleaned[ID_COLUMN].duplicated().sum()
 
-    cleaned["MonthlyCharges"] = pd.to_numeric(
-        cleaned["MonthlyCharges"], errors="raise"
-    )
-
-    # Check for duplicate customer records.
-    duplicate_count = cleaned["customerID"].duplicated().sum()
-
-    if duplicate_count > 0:
+    if duplicate_count:
         raise ValueError(
             f"Found {duplicate_count} duplicate customer IDs."
         )
 
-    # Validate numeric ranges.
-    if not cleaned["tenure"].between(0, 72).all():
-        raise ValueError("Invalid tenure values detected.")
+    # Validate the target before cleaning features.
+    if cleaned[TARGET_COLUMN].isnull().any():
+        raise ValueError("Churn target contains missing values.")
 
-    if (cleaned["MonthlyCharges"] < 0).any():
-        raise ValueError("Negative MonthlyCharges detected.")
+    valid_targets = {0, 1}
 
-    if (cleaned["TotalCharges"] < 0).any():
-        raise ValueError("Negative TotalCharges detected.")
-
-    # Validate the churn target.
-    if not set(cleaned["Churn"].unique()).issubset({"Yes", "No"}):
+    if not set(cleaned[TARGET_COLUMN].unique()).issubset(
+        valid_targets
+    ):
         raise ValueError("Unexpected churn labels detected.")
 
-    # Ensure missing values have been handled.
-    if cleaned.isnull().any().any():
-        raise ValueError("Missing values remain after cleaning.")
+    cleaned[TARGET_COLUMN] = cleaned[TARGET_COLUMN].astype("int64")
+
+    # Convert object columns that contain numeric values.
+    # Keep genuinely categorical columns unchanged.
+    for column in cleaned.columns:
+        if column in {ID_COLUMN, TARGET_COLUMN}:
+            continue
+
+        if cleaned[column].dtype == "object":
+            converted = pd.to_numeric(
+                cleaned[column],
+                errors="coerce"
+            )
+
+            original_non_missing = cleaned[column].notna().sum()
+            converted_non_missing = converted.notna().sum()
+
+            # Convert only when every original non-missing value
+            # can be interpreted as a number.
+            if original_non_missing == converted_non_missing:
+                cleaned[column] = converted
+
+    # Identify numerical and categorical feature columns.
+    feature_columns = [
+        column for column in cleaned.columns
+        if column not in {ID_COLUMN, TARGET_COLUMN}
+    ]
+
+    numeric_columns = cleaned[feature_columns].select_dtypes(
+        include=["number"]
+    ).columns.tolist()
+
+    categorical_columns = cleaned[feature_columns].select_dtypes(
+        include=["object", "category", "bool"]
+    ).columns.tolist()
+
+    missing_before = int(cleaned[feature_columns].isnull().sum().sum())
+
+    # Impute numerical features with their median.
+    for column in numeric_columns:
+        median_value = cleaned[column].median()
+
+        if pd.isna(median_value):
+            raise ValueError(
+                f"Column '{column}' contains no usable numeric values."
+            )
+
+        cleaned[column] = cleaned[column].fillna(median_value)
+
+    # Impute categorical features with their mode.
+    for column in categorical_columns:
+        modes = cleaned[column].mode(dropna=True)
+
+        if modes.empty:
+            raise ValueError(
+                f"Column '{column}' contains no usable categorical values."
+            )
+
+        cleaned[column] = cleaned[column].fillna(modes.iloc[0])
+
+    # Final validation.
+    remaining_missing = int(cleaned.isnull().sum().sum())
+
+    if remaining_missing:
+        raise ValueError(
+            f"{remaining_missing} missing values remain."
+        )
+
+    if len(cleaned) != original_records:
+        raise ValueError("Customer records were unexpectedly removed.")
+
+    if not set(cleaned[TARGET_COLUMN].unique()).issubset(
+        valid_targets
+    ):
+        raise ValueError("Churn labels changed unexpectedly.")
 
     print("\nDATA CLEANING REPORT")
-    print("=" * 40)
-    print(f"Original records: {len(dataframe)}")
+    print("=" * 45)
+    print(f"Original records: {original_records}")
     print(f"Duplicate customer IDs: {duplicate_count}")
-    print(f"Missing TotalCharges before cleaning: {missing_before}")
-    print(f"Median TotalCharges used: {median_total_charges:.2f}")
-    print(
-        "Missing values after cleaning:",
-        cleaned.isnull().sum().sum()
-    )
+    print(f"Missing feature values before cleaning: {missing_before}")
+    print(f"Numerical columns processed: {len(numeric_columns)}")
+    print(f"Categorical columns processed: {len(categorical_columns)}")
+    print(f"Missing values after cleaning: {remaining_missing}")
     print(f"Final records: {len(cleaned)}")
+    print("\nChurn distribution:")
+    print(cleaned[TARGET_COLUMN].value_counts())
 
     return cleaned
 
