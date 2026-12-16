@@ -6,6 +6,8 @@ An end-to-end MLOps project implementing the machine learning lifecycle for cust
 
 The project uses a Random Forest classifier trained on a telecom customer churn dataset containing 100,000 records.
 
+The pipeline also includes automated testing through GitHub Actions and a local Docker-based continuous deployment workflow.
+
 ## Architecture
 
 The implemented pipeline consists of the following stages:
@@ -19,8 +21,14 @@ The implemented pipeline consists of the following stages:
 7. Model Deployment using FastAPI
 8. Model Monitoring
 9. Docker Containerization
+10. Continuous Integration using GitHub Actions
+11. Local Continuous Deployment using PowerShell and Docker
 
-CI/CD automation and additional infrastructure integrations are planned extensions.
+### CI/CD Workflow
+
+- **Continuous Integration (CI):** GitHub Actions automatically installs development dependencies and runs automated API tests when code is pushed to `main` or a pull request targets `main`.
+- **Continuous Deployment (CD):** A local PowerShell deployment script builds the Docker image, starts a candidate container, verifies its health, and replaces the existing production container only after successful validation.
+- **Deployment environment:** The application runs locally through Docker Desktop. GitHub Actions is used for CI; no cloud hosting is required.
 
 ## Technology Stack
 
@@ -33,6 +41,8 @@ CI/CD automation and additional infrastructure integrations are planned extensio
 - Docker
 - PostgreSQL / SQLite for supporting data and tracking workflows
 - Git and GitHub
+- GitHub Actions
+- PowerShell
 
 ## Model Information
 
@@ -62,26 +72,7 @@ The prediction service is built using FastAPI and containerized using Docker.
 
 The Docker image uses a portable Joblib export of the registered MLflow model rather than requiring access to the development machine's MLflow tracking database.
 
-### Build the Docker image
-
-```bash
-docker build -t customer-churn-api:1.0 .
-```
-
-### Run the container
-
-```bash
-docker run -d --name customer-churn-container -p 8000:8000 customer-churn-api:1.0
-```
-
-### API documentation
-
-Once the container is running:
-
-- Health endpoint: `http://localhost:8000/health`
-- Interactive API documentation: `http://localhost:8000/docs`
-
-## Model Artifact Requirement
+### Model Artifact Requirement
 
 The exported model is intentionally excluded from Git because of its size.
 
@@ -91,15 +82,96 @@ Before building the Docker image, ensure the following file is available:
 models/telecom_churn_classifier_v2.joblib
 ```
 
-This artifact is exported from MLflow registered model version 2.
+This artifact is exported from MLflow registered model version 2 and is copied into the Docker image during the build.
 
-The Docker build requires this file because it is copied into the container image.
+### Manual Docker Deployment
+
+Build the Docker image:
+
+```powershell
+docker build -t customer-churn-api:local .
+```
+
+Run the container:
+
+```powershell
+docker run -d --name customer-churn-container -p 8000:8000 --restart unless-stopped customer-churn-api:local
+```
+
+### Automated Local Deployment
+
+The project includes a PowerShell deployment script:
+
+```text
+scripts/deploy_local.ps1
+```
+
+Run it from the project root:
+
+```powershell
+.\scripts\deploy_local.ps1
+```
+
+The script performs the following operations:
+
+1. Checks the model artifact and Docker availability.
+2. Builds the Docker image.
+3. Starts a candidate container on port 8001.
+4. Verifies the candidate API health and model version.
+5. Preserves the existing production container.
+6. Starts the new production container on port 8000.
+7. Verifies production health.
+8. Removes the old backup after successful deployment.
+
+If the new production container fails its health check, the script attempts to restore the previous production container.
+
+### API Endpoints
+
+Once deployed, the API is available at `http://localhost:8000`.
+
+| Endpoint | Description |
+|---|---|
+| `/` | API information |
+| `/health` | Model and service health |
+| `/predict` | Customer churn prediction |
+| `/monitoring/summary` | Prediction and API monitoring statistics |
+| `/docs` | Interactive Swagger API documentation |
+
+## Continuous Integration
+
+GitHub Actions is configured in:
+
+```text
+.github/workflows/ci.yml
+```
+
+The workflow:
+
+1. Checks out the repository.
+2. Sets up Python 3.11.
+3. Installs development dependencies.
+4. Runs automated tests using pytest.
+
+CI is triggered by pushes to `main` and pull requests targeting `main`.
 
 ## Monitoring
 
-The monitoring component records prediction activity, API requests, response latency, and prediction statistics.
+The monitoring component records:
 
-Monitoring reports are generated from the recorded activity.
+- Prediction activity
+- Churn and no-churn predictions
+- Churn probabilities and prediction confidence
+- Prediction latency
+- API request activity
+- API errors and response latency
+
+The monitoring summary is available through:
+
+```text
+http://localhost:8000/monitoring/summary
+```
+
+Monitoring data is currently stored in local JSONL files inside the application container. Persistent storage across container replacements can be added through Docker volumes.
 
 ## Project Status
 
@@ -112,14 +184,20 @@ Monitoring reports are generated from the recorded activity.
 - [x] FastAPI deployment
 - [x] Model monitoring
 - [x] Docker containerization
+- [x] Automated API tests using pytest
+- [x] Continuous Integration using GitHub Actions
+- [x] Local Continuous Deployment using Docker and PowerShell
+- [x] Candidate deployment health verification
+- [x] Production deployment verification
 
 ## Future Enhancements
 
 - Feature Store integration with Feast
-- CI/CD automation using GitHub Actions
 - Advanced model monitoring with Evidently AI
 - Prometheus and Grafana integration
+- Persistent monitoring storage using Docker volumes
 - Model performance optimization
+- Automated model retraining and validation
 
 ## Author
 
