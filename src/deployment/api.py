@@ -4,8 +4,7 @@
 import time
 from typing import Any
 
-import mlflow
-import mlflow.sklearn
+import joblib
 import pandas as pd
 
 from fastapi import FastAPI, HTTPException
@@ -63,13 +62,16 @@ async def monitor_api_requests(request: Request, call_next):
 
 @app.on_event("startup")
 def load_registered_model():
-    """Load the registered model from MLflow."""
+    """Load the exported model from the deployment artifact."""
 
     global model, expected_features
 
-    mlflow.set_tracking_uri(config.MLFLOW_TRACKING_URI)
+    if not config.MODEL_PATH.exists():
+        raise FileNotFoundError(
+            f"Deployment model not found: {config.MODEL_PATH}"
+        )
 
-    model = mlflow.sklearn.load_model(config.MODEL_URI)
+    model = joblib.load(config.MODEL_PATH)
 
     expected_features = list(model.feature_names_in_)
 
@@ -79,7 +81,8 @@ def load_registered_model():
             f"but found {len(expected_features)}."
         )
 
-    print(f"Loaded registered model: {config.MODEL_URI}")
+    print(f"Loaded model: {config.MODEL_PATH}")
+    print(f"Model version: {config.MODEL_VERSION}")
     print(f"Expected input features: {len(expected_features)}")
 
 

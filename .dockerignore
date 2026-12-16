@@ -1,0 +1,35 @@
+
+# Python environments
+.venv/
+venv/
+
+# Git
+.git/
+.gitignore
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Training datasets
+data/
+
+# MLflow local tracking data
+mlruns/
+mlartifacts/
+mlflow.db
+mlflow.db-*
+
+# Local reports and logs
+reports/
+
+# Documentation and tests
+docs/
+tests/
+
+# Local API test payload
+api_test_request.json
+
+# Other model artifacts
+models/*
+!models/telecom_churn_classifier_v2.joblib

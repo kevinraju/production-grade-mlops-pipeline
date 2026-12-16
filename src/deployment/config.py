@@ -1,16 +1,17 @@
-
 """Configuration for the customer churn deployment API."""
 
-from src.model_registry.config import (
-    MLFLOW_TRACKING_URI,
-    REGISTERED_MODEL_NAME,
-)
+from pathlib import Path
 
-# Load a specific registered model version.
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+# Exported from registered MLflow model version 2.
 MODEL_VERSION = "2"
+REGISTERED_MODEL_NAME = "telecom-churn-classifier"
 
-MODEL_URI = (
-    f"models:/{REGISTERED_MODEL_NAME}/{MODEL_VERSION}"
+MODEL_PATH = (
+    PROJECT_ROOT
+    / "models"
+    / "telecom_churn_classifier_v2.joblib"
 )
 
 API_TITLE = "Customer Churn Prediction API"
