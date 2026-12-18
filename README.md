@@ -1,489 +1,540 @@
-# Production-Grade MLOps Pipeline for Customer Churn Prediction
+# Customer Churn Prediction – Production-Grade MLOps Pipeline
 
-[![Customer Churn CI](https://github.com/kevinraju/production-grade-mlops-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/kevinraju/production-grade-mlops-pipeline/actions/workflows/ci.yml)
+A production-oriented end-to-end Machine Learning Operations (MLOps) project that develops, evaluates, registers, deploys, and monitors a customer churn prediction model.
 
-An end-to-end MLOps project implementing the machine learning lifecycle for telecom customer churn prediction, covering data ingestion, data engineering, feature engineering, model development, evaluation, registration, deployment, monitoring, and continuous integration.
+The project demonstrates how machine learning models can move from experimentation to a containerized prediction service using automated testing, model versioning, API deployment, and monitoring tools.
 
-The project uses a telecom customer churn dataset containing **100,000 records**, with a stacking ensemble selected through validation-based model comparison and registered using MLflow.
+---
+
+## Table of Contents
+
+- [Project Overview](#project-overview)
+- [System Architecture](#system-architecture)
+- [MLOps Pipeline Workflow](#mlops-pipeline-workflow)
+- [Technology Stack](#technology-stack)
+- [Dataset and Feature Engineering](#dataset-and-feature-engineering)
+- [Model Training](#model-training)
+- [Model Evaluation](#model-evaluation)
+- [MLflow Model Registry](#mlflow-model-registry)
+- [Model Deployment](#model-deployment)
+- [API Endpoints](#api-endpoints)
+- [Monitoring and Observability](#monitoring-and-observability)
+- [Continuous Integration](#continuous-integration)
+- [Project Structure](#project-structure)
+- [Current Project Status](#current-project-status)
+- [Future Enhancements](#future-enhancements)
+- [Author](#author)
+
+---
+
+## Project Overview
+
+Customer churn prediction is the process of identifying customers who are likely to discontinue a service.
+
+This project implements a machine learning pipeline that predicts customer churn using historical telecom customer data.
+
+The objective is to establish a reproducible and maintainable ML workflow that covers:
+
+- Data preprocessing and feature engineering.
+- Model training and hyperparameter optimization.
+- Model comparison and evaluation.
+- Experiment tracking and model registration.
+- Containerized API deployment.
+- Prediction logging and performance monitoring.
+- Automated testing and Docker image building through CI.
+
+---
 
 ## System Architecture
 
-The following diagram illustrates the end-to-end architecture of the customer churn MLOps pipeline, from data engineering and model development to deployment, monitoring, and drift analysis.
+The following workflow illustrates the complete process involved in developing and deploying the customer churn prediction system.
 
-![System Architecture](docs/images/system-architecture.png)
+![Customer Churn MLOps Process Workflow](docs/images/process-workflow.png)
 
-The editable Mermaid source is available at [`docs/images/system-architecture.mmd`](docs/images/system-architecture.mmd).
+The architecture diagram provides an overview of the pipeline components, including data preparation, model development, evaluation, deployment, and monitoring.
 
-The pipeline consists of the following stages:
+An additional technical architecture diagram is available below:
 
-1. **Data Ingestion:** Loads the telecom customer churn dataset.
-2. **Data Engineering:** Cleans and prepares the raw data.
-3. **Feature Engineering:** Prepares numerical and categorical features and preprocessing pipelines.
-4. **Model Training:** Trains and tunes six machine learning algorithms.
-5. **Model Evaluation:** Compares candidate models using validation metrics and evaluates the selected model on an untouched test set.
-6. **Model Registry:** Tracks experiments and registers the selected model using MLflow.
-7. **Model Deployment:** Serves predictions through a Dockerized FastAPI application.
-8. **Monitoring:** Uses JSONL logs, Prometheus, and Grafana to monitor application and prediction activity.
-9. **Data Drift Detection:** Includes Evidently AI workflows for baseline and production feature drift analysis.
-10. **Continuous Integration:** Uses GitHub Actions to automate testing, Docker Compose validation, and Docker image builds.
+![Customer Churn MLOps System Architecture](docs/images/system-architecture.png)
 
-### CI/CD and Deployment Workflow
+[View Mermaid Architecture Source](docs/images/system-architecture.mmd)
 
-- **Continuous Integration:** GitHub Actions installs development dependencies, runs automated tests, validates Docker Compose configuration, and builds the Docker image.
-- **Local Deployment:** A PowerShell deployment script builds the Docker image, checks a candidate container's health, and replaces the existing production container after verification.
-- **Container Orchestration:** Docker Compose runs the API, Prometheus, and Grafana services locally.
-- **Deployment Environment:** The application runs locally through Docker Desktop. GitHub Actions handles CI; it does not automatically deploy to a cloud environment.
+---
+
+## MLOps Pipeline Workflow
+
+The project follows a structured machine learning lifecycle.
+
+### 1. Data Ingestion
+
+- Load the telecom customer churn dataset.
+- Inspect the available customer attributes.
+- Prepare the raw dataset for preprocessing.
+
+### 2. Data Preprocessing
+
+- Handle missing and inconsistent values.
+- Clean and transform customer records.
+- Prepare the dataset for feature engineering.
+
+### 3. Feature Engineering
+
+- Transform customer attributes into meaningful machine learning features.
+- Prepare 98 input features for model training.
+- Maintain consistent feature representations for model inference.
+
+### 4. Model Training and Hyperparameter Tuning
+
+Six machine learning algorithms are trained and optimized:
+
+1. Logistic Regression
+2. Decision Tree
+3. Random Forest
+4. Gradient Boosting
+5. Support Vector Machine (SVM)
+6. XGBoost
+
+Two model candidates are prepared:
+
+- **Candidate A:** Best individual model – XGBoost.
+- **Candidate B:** Stacking Ensemble combining multiple machine learning algorithms.
+
+Hyperparameter tuning uses cross-validation to identify suitable model configurations.
+
+### 5. Model Evaluation and Selection
+
+- Evaluate both candidates using the validation dataset.
+- Compare Accuracy, Precision, Recall, F1-score, ROC-AUC, and Average Precision.
+- Select the winning candidate using validation F1-score.
+- Evaluate the selected model on the untouched test dataset.
+
+### 6. Model Registration
+
+- Track experiments using MLflow.
+- Register the selected model in MLflow Model Registry.
+- Maintain model version information and evaluation metrics.
+
+### 7. Model Deployment
+
+- Export the selected model as a Joblib artifact.
+- Package the model and dependencies into a Docker image.
+- Deploy the prediction service using FastAPI.
+- Expose REST API endpoints for health checks and predictions.
+
+### 8. Monitoring and Observability
+
+- Record model predictions and prediction probabilities.
+- Capture production feature observations.
+- Track API requests, errors, and latency.
+- Expose operational metrics through Prometheus and Grafana.
+- Use Evidently for data drift analysis.
+
+Production drift analysis is currently pending final validation.
+
+### 9. Continuous Integration
+
+- Execute automated tests using GitHub Actions.
+- Validate the application and API.
+- Build the Docker image automatically when changes are pushed to the repository.
+
+---
 
 ## Technology Stack
 
 | Category | Technologies |
 |---|---|
-| Programming | Python 3.11 |
+| Programming Language | Python 3.11 |
 | Data Processing | Pandas, NumPy |
 | Machine Learning | Scikit-learn, XGBoost |
+| Feature Engineering | Custom Python pipelines |
 | Experiment Tracking | MLflow |
-| API Development | FastAPI, Uvicorn |
 | Model Serialization | Joblib |
+| API Development | FastAPI |
+| API Server | Uvicorn |
 | Containerization | Docker, Docker Compose |
 | Monitoring | Prometheus, Grafana |
-| Data Drift Detection | Evidently AI |
+| Data Drift Analysis | Evidently AI |
 | Testing | Pytest |
-| CI/CD | GitHub Actions, PowerShell |
+| Continuous Integration | GitHub Actions |
 | Version Control | Git, GitHub |
+
+---
 
 ## Dataset and Feature Engineering
 
-- **Domain:** Telecom Customer Churn
-- **Dataset Size:** 100,000 records
-- **Target Variable:** Customer churn
-- **Feature Count:** 98 model input features.
+The project uses a telecom customer churn dataset containing:
 
-The data engineering stage validates the dataset, handles missing values, checks identifiers and target labels, and produces a cleaned dataset.
+- **100,000 customer records**
+- **100 original dataset columns**
+- **98 model input features**
 
-The feature engineering module separates the target variable from model inputs and builds preprocessing pipelines.
+The dataset is processed to prepare consistent inputs for machine learning.
 
-The preprocessing pipeline includes:
+The feature engineering stage transforms customer information into numerical and categorical features suitable for model training.
 
-- Median imputation and standardization for numerical features.
-- Most-frequent imputation and one-hot encoding for categorical features.
+The final model uses 98 input features to predict whether a customer is likely to churn.
 
-The preprocessing pipeline is fitted within the model training workflow to avoid fitting transformations before the training and test split.
+---
 
-## Model Development
+## Model Training
 
-Six machine learning algorithms are trained and compared:
+Six machine learning algorithms are trained and evaluated using hyperparameter tuning.
 
-- Logistic Regression
-- Decision Tree
-- Random Forest
-- Gradient Boosting
-- XGBoost
-- Linear Support Vector Machine (LinearSVC)
+The training process uses:
 
-Hyperparameter tuning is performed using `RandomizedSearchCV` with stratified cross-validation.
+- Training dataset: 60,000 records.
+- Validation dataset: 20,000 records.
+- Test dataset: 20,000 records.
 
-The dataset is divided into:
+### Cross-validation results
 
-| Dataset | Records |
+| Model | Cross-validation F1-score |
 |---|---:|
-| Training | 60,000 |
-| Validation | 20,000 |
-| Test | 20,000 |
-| **Total** | **100,000** |
+| XGBoost | 0.6400 |
+| Gradient Boosting | 0.6376 |
+| Random Forest | 0.6314 |
+| Logistic Regression | 0.5933 |
+| SVM | 0.5857 |
+| Decision Tree | 0.5722 |
 
-Two model candidates are developed.
+Two candidates are subsequently prepared for model comparison:
 
-### Candidate A — Best Individual Model
+- Candidate A: XGBoost.
+- Candidate B: Stacking Ensemble.
 
-XGBoost was selected as the best-performing individual model based on cross-validation results.
-
-### Candidate B — Stacking Ensemble
-
-The stacking ensemble combines three base estimators:
-
-- XGBoost
-- Gradient Boosting
-- Random Forest
-
-Logistic Regression is used as the final estimator.
-
-Candidate A and Candidate B are compared using validation F1. Candidate B achieves the higher validation F1 and is selected for final evaluation.
+---
 
 ## Model Evaluation
 
-### Validation Performance Comparison
+Both candidates are evaluated using the validation dataset.
 
-Both candidates are evaluated on the same validation dataset. Candidate selection is based on validation F1 rather than the final test results.
+### Validation performance
 
-| Metric | Candidate A: XGBoost | Candidate B: Stacking |
+| Metric | Candidate A – XGBoost | Candidate B – Stacking |
 |---|---:|---:|
-| Accuracy | 63.66% | **63.78%** |
-| Precision | 62.88% | **62.93%** |
-| Recall | 65.09% | **65.52%** |
-| F1 Score | 63.97% | **64.20%** |
-| ROC-AUC | 69.02% | **69.12%** |
-| Average Precision | 67.48% | **67.62%** |
+| Accuracy | 0.6365 | 0.6378 |
+| Precision | 0.6288 | 0.6293 |
+| Recall | 0.6509 | 0.6552 |
+| F1-score | 0.6397 | **0.6420** |
+| ROC-AUC | 0.6902 | 0.6912 |
+| Average Precision | 0.6748 | 0.6762 |
 
-**Selected Model:** Candidate B — Stacking Ensemble.
+### Selected Model
 
-Candidate B achieved a validation F1 score of **0.6420**, compared with 0.6397 for Candidate A.
+The Stacking Ensemble was selected based on its higher validation F1-score.
 
-### Final Test Performance
+**Selected candidate:** Candidate B – Stacking Ensemble
 
-After selecting Candidate B using validation results, the model is evaluated once on the untouched test dataset.
+### Final test performance
 
-| Metric | Candidate B |
+The selected model was evaluated on the untouched test dataset.
+
+| Metric | Test Result |
 |---|---:|
-| Accuracy | 63.47% |
-| Precision | 62.52% |
-| Recall | 65.61% |
-| F1 Score | 64.03% |
-| ROC-AUC | 68.96% |
-| Average Precision | 67.61% |
+| Accuracy | 0.6347 |
+| Precision | 0.6252 |
+| Recall | 0.6561 |
+| F1-score | 0.6403 |
+| ROC-AUC | 0.6896 |
+| Average Precision | 0.6761 |
 
-The final test confusion matrix is:
+The final evaluation results are saved in:
 
-| | Predicted No Churn | Predicted Churn |
-|---|---:|---:|
-| Actual No Churn | 6,190 | 3,898 |
-| Actual Churn | 3,409 | 6,503 |
+`reports/evaluation/candidate_comparison.json`
 
-The untouched test results provide an estimate of the selected model's generalization performance.
+The selected production model is exported to:
 
-## Model Registry
+`models/telecom_churn_pipeline.joblib`
+
+---
+
+## MLflow Model Registry
 
 MLflow is used for experiment tracking and model registration.
 
-- **Experiment Name:** `telecom-churn-classification`
-- **Registered Model:** `telecom-churn-classifier`
-- **Selected Model Version:** `4`
-- **Model Type:** `StackingClassifier`
-- **Deployment Artifact:** `models/telecom_churn_pipeline.joblib`
+The selected Stacking Ensemble has been registered in MLflow Model Registry.
 
-The registration workflow reads the evaluation report, identifies the winning candidate, and registers the selected model with MLflow.
+| Property | Value |
+|---|---|
+| Registered Model | telecom-churn-classifier |
+| Model Version | 4 |
+| Selected Candidate | Stacking Ensemble |
+| Validation F1-score | 0.6420 |
+| Test F1-score | 0.6403 |
 
-The deployment application loads the exported Joblib artifact locally rather than fetching the model directly from the MLflow registry at startup.
+MLflow provides model version tracking and experiment metadata.
 
-The model version is provided to the API through deployment configuration and environment variables.
+The deployed FastAPI service loads the exported Joblib model artifact. The registered MLflow version is supplied as deployment metadata.
+
+---
 
 ## Model Deployment
 
-The selected model is deployed through a FastAPI application packaged using Docker.
+The selected model is deployed locally using Docker and FastAPI.
 
-### Running Locally
+### Deployment Architecture
 
-Activate the virtual environment:
+1. Export the trained model as a Joblib artifact.
+2. Build a Docker image containing the model and application dependencies.
+3. Start a candidate container.
+4. Verify the candidate API health and model version.
+5. Replace the existing production container after successful validation.
+6. Verify the production API.
 
-```powershell
-.\.venv\Scripts\Activate.ps1
+### Run the API locally
+
+Start the FastAPI application:
+
+```bash
+uvicorn src.deployment.api:app --host 0.0.0.0 --port 8000
 ```
 
-Start the API:
+### Build the Docker image
 
-```powershell
-uvicorn src.deployment.api:app --reload
+```bash
+docker build -t customer-churn-api:local .
 ```
 
-The API is available at:
+### Run the local deployment script
 
-```text
-http://127.0.0.1:8000
-```
-
-Interactive API documentation:
-
-```text
-http://127.0.0.1:8000/docs
-```
-
-### Docker Deployment
-
-Build and start the application services:
-
-```powershell
-docker compose up -d --build
-```
-
-Check running containers:
-
-```powershell
-docker compose ps
-```
-
-Stop the services:
-
-```powershell
-docker compose down
-```
-
-### Local Deployment Script
-
-The project also includes a PowerShell deployment script:
+From PowerShell:
 
 ```powershell
 .\scripts\deploy_local.ps1
 ```
 
-The script performs the following operations:
+The deployment script performs candidate deployment, health verification, and production container replacement.
 
-1. Checks that the required model artifact exists.
-2. Verifies Docker availability.
-3. Builds the Docker image.
-4. Starts a candidate container on a separate port.
-5. Checks candidate API health and verifies model version 4.
-6. Preserves the existing production container.
-7. Starts and verifies the new production container.
-8. Restores the previous container if deployment fails.
+### Verify API health
 
-### Application Services
+```powershell
+Invoke-RestMethod http://localhost:8000/health
+```
 
-| Service | URL |
-|---|---|
-| FastAPI | http://localhost:8000 |
-| API Documentation | http://localhost:8000/docs |
-| Prometheus | http://localhost:9090 |
-| Grafana | http://localhost:3000 |
-
-Docker volumes preserve Prometheus and Grafana data across container replacements.
-
-## API Endpoints
-
-| Endpoint | Method | Description |
-|---|---|---|
-| `/` | GET | API information |
-| `/health` | GET | Application and model health status |
-| `/metrics` | GET | Prometheus metrics |
-| `/predict` | POST | Predict customer churn |
-| `/monitoring/summary` | GET | Monitoring summary |
-
-### Prediction Output
-
-The `/predict` endpoint accepts customer records containing exactly 98 expected model features.
-
-The response includes:
-
-- Predicted customer churn class.
-- Churn probability.
-- Prediction confidence.
-- Model name and version.
-
-Example response from a verified local API request:
+Verified production response:
 
 ```json
 {
+  "status": "healthy",
+  "model_loaded": true,
   "model_name": "telecom-churn-classifier",
-  "model_version": "4",
-  "total_records": 1,
-  "predictions": [
+  "model_version": "4"
+}
+```
+
+---
+
+## API Endpoints
+
+The FastAPI service exposes endpoints for prediction and operational monitoring.
+
+| Endpoint | Method | Purpose |
+|---|---|---|
+| `/health` | GET | Check API and model health |
+| `/predict` | POST | Generate customer churn predictions |
+| `/monitoring/summary` | GET | Retrieve monitoring statistics |
+
+### Prediction Request
+
+The `/predict` endpoint accepts customer records containing the 98 required model features.
+
+Example request structure:
+
+```json
+{
+  "records": [
     {
-      "prediction": "NO_CHURN",
-      "churn_prediction": 0,
-      "probability_churn": 0.4298,
-      "confidence": 0.5702
+      "feature_1": "value",
+      "feature_2": "value"
     }
   ]
 }
 ```
 
-This is an example prediction for one customer record, not a guarantee of future customer behaviour.
+The example above illustrates the request structure only. Actual requests must contain all 98 expected feature names with compatible values.
 
-The API validates incoming feature sets before generating predictions.
+### Prediction Response
+
+The API returns:
+
+- Model name and version.
+- Total number of records processed.
+- Predicted churn class.
+- Churn probability.
+- Prediction confidence.
+
+---
 
 ## Monitoring and Observability
 
-The project implements application-level monitoring using JSONL logs and Prometheus metrics.
+The project includes monitoring components to observe API activity and model predictions.
 
-### Application Monitoring
+### Prediction Monitoring
 
-The API records:
+The application records:
 
-- Prediction results and churn probabilities.
-- Prediction confidence and latency.
-- API request methods, endpoints, response status codes, and latency.
-- Feature observations used for predictions.
+- Total predictions.
+- Churn and non-churn predictions.
+- Average churn probability.
+- Average prediction confidence.
+- Prediction latency.
 
-Monitoring data is stored under:
+### API Monitoring
 
-```text
-reports/monitoring/
-```
+The application tracks:
 
-The monitoring module also generates summary statistics, including prediction counts, average confidence, request latency, and API errors.
+- Total API requests.
+- API errors.
+- Average API response latency.
 
-Prediction logging, API request logging, and production feature observation logging have been verified.
+### Feature Observation Logging
 
-### Prometheus
+The application records production feature observations containing the actual 98 model input features.
 
-Prometheus collects application metrics exposed by the FastAPI `/metrics` endpoint.
+### Monitoring Technologies
 
-The metrics include:
+- **Prometheus:** Collects operational metrics.
+- **Grafana:** Provides monitoring dashboards.
+- **Evidently AI:** Supports reference-versus-production data drift analysis.
 
-- API request counts.
-- API error counts.
-- API request duration.
-- Churn prediction counts.
-- Prediction processing duration.
+Feature observation logging and API monitoring have been verified locally.
 
-Prometheus is configured to scrape the API every five seconds.
+Production drift analysis is still pending final validation against an appropriate reference dataset.
 
-### Grafana
-
-Grafana provides dashboards for visualizing application performance and prediction activity using Prometheus metrics.
-
-### Evidently AI
-
-Evidently AI is incorporated for data drift analysis through separate baseline and production workflows.
-
-**Baseline Data Drift Report**
-
-- Uses the cleaned customer churn dataset.
-- Removes the target and customer identifier columns.
-- Creates independent reference and comparison samples.
-- Generates an HTML data drift report.
-
-**Production Data Drift Analysis**
-
-- Uses the cleaned dataset as reference data.
-- Uses feature observations recorded by the prediction API.
-- Compares reference features against production observations.
-- Includes a workflow for generating a production drift report.
-
-Production feature observation logging has been verified. The complete production drift analysis and its report still require validation.
-
-Generated reports are available under:
-
-```text
-reports/evidently/
-```
-
-### Monitoring Reports
-
-A separate monitoring script generates a JSON summary from the recorded monitoring logs:
-
-```powershell
-python scripts/run_monitoring_report.py
-```
+---
 
 ## Continuous Integration
 
 GitHub Actions automates the project's CI workflow.
 
-The workflow is defined in:
+The workflow is configured to run when changes are pushed to the repository or when pull requests are created.
 
-```text
-.github/workflows/ci.yml
-```
+### CI Pipeline
 
-The workflow is triggered by:
+1. Check out the repository.
+2. Set up the Python environment.
+3. Install project dependencies.
+4. Execute automated tests.
+5. Validate the Docker Compose configuration.
+6. Build the Docker image.
 
-- Pushes to the `main` branch.
-- Pull requests targeting the `main` branch.
+### Latest CI Status
 
-The CI pipeline performs the following steps:
+**Latest successful workflow:** Customer Churn CI
 
-1. Checks out the repository.
-2. Sets up Python 3.11.
-3. Installs development dependencies.
-4. Runs automated tests using Pytest.
-5. Validates the Docker Compose configuration.
-6. Builds the Docker image.
+**Commit:** `78428cd`
 
-The Docker build uses the selected production model artifact included in the repository.
+**Status:** Successful
 
-The local test suite currently reports **8 passing tests**. The tests produce three dependency/framework deprecation warnings, which do not affect their passing status.
+[View GitHub Actions Workflows](https://github.com/kevinraju/production-grade-mlops-pipeline/actions)
+
+The latest workflow successfully completed its configured automated checks, including the API tests and Docker image build.
+
+---
 
 ## Project Structure
 
 ```text
 production-grade-mlops-pipeline/
-|
-|-- .github/
-|   |-- workflows/
-|       |-- ci.yml
-|
-|-- configs/
-|
-|-- data/
-|
-|-- docs/
-|   |-- images/
-|       |-- .gitkeep
-|       |-- system-architecture.mmd
-|       |-- system-architecture.png
-|
-|-- models/
-|   |-- candidate_b_stacking_ensemble.joblib
-|   |-- telecom_churn_pipeline.joblib
-|
-|-- monitoring/
-|   |-- prometheus/
-|       |-- prometheus.yml
-|
-|-- notebooks/
-|
-|-- reports/
-|   |-- evaluation/
-|   |-- evidently/
-|
-|-- scripts/
-|
-|-- src/
-|   |-- data_engineering/
-|   |-- data_ingestion/
-|   |-- deployment/
-|   |-- feature_engineering/
-|   |-- feature_store/
-|   |-- model_evaluation/
-|   |-- model_registry/
-|   |-- model_training/
-|   |-- monitoring/
-|
-|-- tests/
-|
-|-- .dockerignore
-|-- .gitignore
-|-- Dockerfile
-|-- compose.yaml
-|-- requirements-dev.txt
-|-- requirements-docker.txt
-|-- requirements.txt
-|-- README.md
+│
+├── configs/
+│
+├── data/
+│   ├── raw/
+│   └── processed/
+│
+├── docs/
+│   └── images/
+│       ├── process-workflow.png
+│       ├── system-architecture.png
+│       └── system-architecture.mmd
+│
+├── notebooks/
+│
+├── models/
+│   ├── candidate_b_stacking_ensemble.joblib
+│   └── telecom_churn_pipeline.joblib
+│
+├── monitoring/
+│   └── prometheus/
+│       └── prometheus.yml
+│
+├── reports/
+│   ├── evaluation/
+│   └── evidently/
+│
+├── scripts/
+│   ├── run_training.py
+│   ├── run_evaluation.py
+│   ├── run_registration.py
+│   └── deploy_local.ps1
+│
+├── src/
+│   ├── data/
+│   ├── feature_engineering/
+│   ├── model_training/
+│   ├── model_evaluation/
+│   ├── model_registry/
+│   └── deployment/
+│
+├── tests/
+│
+├── .github/
+│   └── workflows/
+│       └── ci.yml
+│
+├── Dockerfile
+├── compose.yaml
+├── requirements.txt
+├── requirements-docker.txt
+├── .dockerignore
+├── .gitignore
+└── README.md
 ```
 
-## Project Status
+---
 
-- [x] Data ingestion and preprocessing
-- [x] Feature engineering
-- [x] Machine learning model training
-- [x] Candidate model comparison
-- [x] Stacking ensemble development
-- [x] Validation-based model selection
-- [x] Final test evaluation
-- [x] MLflow experiment tracking and model registration
-- [x] FastAPI prediction service
-- [x] Docker containerization
-- [x] Docker Compose orchestration
-- [x] Prometheus monitoring
-- [x] Grafana dashboard
-- [x] Prediction and API request logging
-- [x] Production feature observation logging
-- [x] Evidently AI baseline drift workflow
-- [ ] Production drift analysis validation
-- [x] Automated testing
-- [x] GitHub Actions CI workflow
-- [x] System architecture documentation
+## Current Project Status
+
+| Component | Status |
+|---|---|
+| Data preprocessing | Completed |
+| Feature engineering | Completed |
+| Model training | Completed |
+| Hyperparameter tuning | Completed |
+| Candidate comparison | Completed |
+| Final model evaluation | Completed |
+| MLflow registration | Completed – Version 4 |
+| Docker containerization | Completed |
+| Local FastAPI deployment | Verified |
+| Live API prediction | Verified |
+| Prediction logging | Verified |
+| Feature observation logging | Verified |
+| Prometheus and Grafana integration | Configured |
+| Automated API tests | 8 tests passing |
+| GitHub Actions CI | Successful |
+| Production data drift validation | Pending |
+| Automated model retraining | Planned |
+| Cloud deployment | Planned |
+
+---
 
 ## Future Enhancements
 
 - Automated model retraining and validation.
 - Advanced model performance monitoring.
-- Complete production drift validation and alerting.
+- Production data drift detection and alerting.
+- Persistent storage for production API monitoring logs.
+- Improved monitoring dashboards and alerting.
 - Cloud-based deployment.
 - Further model performance optimization.
-- Persistent storage for production API monitoring logs.
+
+---
 
 ## Author
 
 **Kevin Raju**
 
 GitHub: [kevinraju](https://github.com/kevinraju)
+
+Project Repository: [production-grade-mlops-pipeline](https://github.com/kevinraju/production-grade-mlops-pipeline)
