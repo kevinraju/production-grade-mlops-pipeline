@@ -29,13 +29,18 @@ def main():
     print("\nMODEL TRAINING REPORT")
     print("=" * 55)
 
-    print(f"Training records: {len(results['X_train'])}")
-    print(f"Testing records: {len(results['X_test'])}")
+    print(f"Training records:   {len(results['X_train'])}")
+    print(f"Validation records: {len(results['X_validation'])}")
+    print(f"Testing records:    {len(results['X_test'])}")
 
     print("\nTARGET DISTRIBUTION")
+    print("-" * 55)
 
     print("Training:")
     print(results["y_train"].value_counts().to_dict())
+
+    print("\nValidation:")
+    print(results["y_validation"].value_counts().to_dict())
 
     print("\nTesting:")
     print(results["y_test"].value_counts().to_dict())
@@ -43,32 +48,43 @@ def main():
     print("\nINDIVIDUAL ALGORITHM RANKING")
     print("-" * 55)
 
-    for rank, name in enumerate(
-        results["ranked_algorithms"],
+    for rank, result in enumerate(
+        results["training_results"],
         start=1,
     ):
-        score = results["search_results"][name]["best_score"]
-
-        print(f"{rank}. {name}: CV F1 = {score:.4f}")
+        print(
+            f"{rank}. {result['algorithm']}: "
+            f"CV F1 = {result['best_score']:.4f}"
+        )
 
     print("\nMODEL CANDIDATES")
     print("-" * 55)
 
     print(
-        f"Candidate A ({results['candidate_a_name']}): "
+        f"Candidate A ({results['candidate_a_algorithm']}): "
         f"{results['candidate_a_path']}"
     )
 
     print(
-        f"Candidate B ({results['candidate_b_name']}): "
+        f"Candidate B ({config.CANDIDATE_B_NAME}): "
         f"{results['candidate_b_path']}"
     )
 
     print("\nSTACKING BASE ALGORITHMS")
-    print(results["selected_base_algorithms"])
+    print("-" * 55)
+    print(results["top_three_algorithms"])
+
+    print("\nBEST INDIVIDUAL MODEL")
+    print("-" * 55)
+    print(f"Algorithm: {results['candidate_a_algorithm']}")
+    print(f"CV F1: {results['candidate_a_cv_f1']:.4f}")
 
     print("\nPreprocessing is fitted within the training pipeline.")
-    print("The test dataset remains untouched during model selection.")
+    print("Hyperparameter tuning uses training data only.")
+    print("Validation data is reserved for candidate selection.")
+    print("The final test dataset remains untouched during training.")
+
+    print("\nTraining runner completed successfully.")
 
 
 if __name__ == "__main__":

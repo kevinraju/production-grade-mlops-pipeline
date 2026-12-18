@@ -26,7 +26,7 @@ def display_metrics(name, metrics):
 
 
 def main():
-    """Load the dataset and compare both trained candidates."""
+    """Load the dataset and evaluate both candidates."""
 
     if not config.DATA_PATH.exists():
         raise FileNotFoundError(
@@ -40,30 +40,54 @@ def main():
 
     print(f"Dataset loaded: {dataframe.shape}")
 
-    print("\nStarting candidate comparison...")
+    print("\nStarting candidate evaluation...")
 
     results = evaluate_model(dataframe)
 
-    print("\nMODEL COMPARISON REPORT")
+    comparison = results["comparison"]
+
+    print("\nVALIDATION COMPARISON")
     print("=" * 55)
 
-    print(f"Test records: {results['comparison']['test_records']}")
+    print(
+        f"Validation records: "
+        f"{comparison['validation_records']}"
+    )
 
     display_metrics(
-        "Candidate A - Best Individual Model",
+        "Candidate A - Best Individual Model (Validation)",
         results["metrics_a"],
     )
 
     display_metrics(
-        "Candidate B - Stacking Ensemble",
+        "Candidate B - Stacking Ensemble (Validation)",
         results["metrics_b"],
     )
 
     print("\nFINAL MODEL SELECTION")
     print("=" * 55)
 
+    print(f"Selection metric: {comparison['selection_metric']}")
     print(f"Winner: {results['winner']}")
-    print(f"Model artifact: {results['winner_path']}")
+
+    print(
+        f"Winner validation F1: "
+        f"{comparison['winner']['validation_f1_score']:.4f}"
+    )
+
+    print("\nFINAL TEST RESULTS")
+    print("=" * 55)
+
+    print(f"Test records: {comparison['test_records']}")
+
+    display_metrics(
+        f"{results['winner']} (Final Test)",
+        results["test_metrics"],
+    )
+
+    print("\nDEPLOYMENT ARTIFACT")
+    print("-" * 55)
+    print(f"Saved to: {results['winner_path']}")
 
     print("\nCOMPARISON REPORT")
     print("-" * 55)

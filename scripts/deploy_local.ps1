@@ -18,7 +18,13 @@ $CandidatePort = 8001
 $ProductionPort = 8000
 
 $ExpectedModelName = "telecom-churn-classifier"
-$ExpectedModelVersion = "3"
+
+# Require the version produced by the latest MLflow registration.
+$ExpectedModelVersion = $env:MODEL_VERSION
+
+if ([string]::IsNullOrWhiteSpace($ExpectedModelVersion)) {
+    throw "MODEL_VERSION is not set. Set it to the newly registered MLflow version before deployment."
+}
 
 $CandidateHealthUrl = "http://localhost:$CandidatePort/health"
 $ProductionHealthUrl = "http://localhost:$ProductionPort/health"
@@ -29,7 +35,7 @@ Set-Location $ProjectRoot
 # MODEL ARTIFACT
 # ==========================================
 
-$ModelPath = Join-Path $ProjectRoot "models\candidate_b_stacking_ensemble.joblib"
+$ModelPath = Join-Path $ProjectRoot "models\telecom_churn_pipeline.joblib"
 
 # ==========================================
 # DOCKER CONTAINER LOOKUP
@@ -73,7 +79,7 @@ function Test-ApiHealth {
                 $Response.status -eq "healthy" -and
                 $Response.model_loaded -eq $true -and
                 $Response.model_name -eq $ExpectedModelName -and
-                $Response.model_version -eq $ExpectedModelVersion
+                [string]$Response.model_version -eq $ExpectedModelVersion
             ) {
                 return $true
             }
@@ -98,7 +104,8 @@ if (-not (Test-Path $ModelPath)) {
     throw "Model artifact not found: $ModelPath"
 }
 
-Write-Host "Version 3 stacking ensemble found." -ForegroundColor Green
+Write-Host "Selected model artifact found." -ForegroundColor Green
+Write-Host "Expected MLflow version: $ExpectedModelVersion"
 
 docker info *> $null
 
@@ -108,7 +115,7 @@ if ($LASTEXITCODE -ne 0) {
 
 Write-Host "Docker is available." -ForegroundColor Green
 
-# Never overwrite an existing backup
+# Never overwrite an existing backup.
 $ExistingBackup = Get-DockerContainerId -Name $BackupContainer
 
 if ($ExistingBackup) {
@@ -163,6 +170,7 @@ try {
     docker run -d `
         --name $CandidateContainer `
         -p "${CandidatePort}:8000" `
+        -e "MODEL_VERSION=$ExpectedModelVersion" `
         --restart unless-stopped `
         $ImageName
 
@@ -181,9 +189,9 @@ try {
     }
 
     Write-Host "Candidate API is healthy." -ForegroundColor Green
-    Write-Host "Model version 3 verified." -ForegroundColor Green
+    Write-Host "Model version $ExpectedModelVersion verified." -ForegroundColor Green
 
-    # Remove candidate to free port 8001
+    # Remove candidate to free port 8001.
     docker rm -f $CandidateContainer
 
     if ($LASTEXITCODE -ne 0) {
@@ -229,6 +237,7 @@ try {
     docker run -d `
         --name $ContainerName `
         -p "${ProductionPort}:8000" `
+        -e "MODEL_VERSION=$ExpectedModelVersion" `
         --restart unless-stopped `
         $ImageName
 
@@ -247,7 +256,7 @@ try {
     }
 
     Write-Host "Production API is healthy." -ForegroundColor Green
-    Write-Host "Model version 3 is running." -ForegroundColor Green
+    Write-Host "Model version $ExpectedModelVersion is running." -ForegroundColor Green
 
     # ======================================
     # STEP 8: REMOVE BACKUP AFTER SUCCESS
@@ -279,21 +288,21 @@ try {
     Write-Host "API URL: $ProductionHealthUrl"
     Write-Host "Model: $ExpectedModelName"
     Write-Host "Model Version: $ExpectedModelVersion"
-    Write-Host "Candidate: Stacking Ensemble"
+    Write-Host "Artifact: $ModelPath"
 
 }
 catch {
 
     Write-Host "`nDeployment failed: $_" -ForegroundColor Red
 
-    # Remove candidate if one remains
+    # Remove candidate if one remains.
     $CandidateId = Get-DockerContainerId -Name $CandidateContainer
 
     if ($CandidateId) {
         docker rm -f $CandidateContainer | Out-Null
     }
 
-    # Restore the previous production container
+    # Restore the previous production container.
     if ($OldContainerMoved) {
 
         Write-Host "`nRolling back to previous container..." -ForegroundColor Yellow

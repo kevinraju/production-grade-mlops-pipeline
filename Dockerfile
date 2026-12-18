@@ -20,8 +20,8 @@ RUN pip install --no-cache-dir --upgrade pip \
 # Copy application source code
 COPY src/ ./src/
 
-# Copy the version 3 stacking ensemble
-COPY models/candidate_b_stacking_ensemble.joblib ./models/
+# Copy the selected winning model artifact
+COPY models/telecom_churn_pipeline.joblib ./models/
 
 # Create monitoring directory
 RUN mkdir -p /app/reports/monitoring

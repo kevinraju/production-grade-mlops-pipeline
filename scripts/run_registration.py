@@ -5,24 +5,35 @@ from src.model_registry.register import register_model
 
 
 def main():
-
     print("Starting MLflow model registration...")
 
     results = register_model()
 
     print("\nMODEL REGISTRATION REPORT")
-    print("=" * 45)
+    print("=" * 50)
 
-    print(f"Model name:    {results['model_name']}")
-    print(f"Model version: {results['model_version']}")
-    print(f"Selected candidate: {results['selected_candidate']}")
-    print(f"F1 score:           {results['f1_score']:.4f}")
-    print(f"Run ID:        {results['run_id']}")
-    print(f"Model URI:     {results['model_uri']}")
+    print(f"Model name:          {results['model_name']}")
+    print(f"Model version:       {results['model_version']}")
+    print(f"Selected candidate:  {results['selected_candidate']}")
 
-    print("\nMLflow Tracking")
-    print("-" * 45)
-    print(results["tracking_uri"])
+    print("\nMODEL PERFORMANCE")
+    print("-" * 50)
+
+    print(
+        f"Validation F1:       "
+        f"{results['validation_f1_score']:.4f}"
+    )
+    print(
+        f"Final test F1:       "
+        f"{results['test_f1_score']:.4f}"
+    )
+
+    print("\nMLFLOW DETAILS")
+    print("-" * 50)
+
+    print(f"Run ID:              {results['run_id']}")
+    print(f"Model URI:           {results['model_uri']}")
+    print(f"Tracking URI:        {results['tracking_uri']}")
 
     print("\nModel registered successfully!")
 

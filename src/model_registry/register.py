@@ -17,7 +17,7 @@ from src.model_registry import config
 
 
 def register_model() -> dict:
-    """Register the winning candidate selected during evaluation."""
+    """Register the validation-selected model and log final test metrics."""
 
     if not config.EVALUATION_REPORT_PATH.exists():
         raise FileNotFoundError(
@@ -40,26 +40,36 @@ def register_model() -> dict:
 
     winner = report["winner"]
     candidate_name = winner["candidate_name"]
+
+    # Resolve the deployment artifact relative to the project root.
     model_path = Path(winner["model_path"])
+
+    if not model_path.is_absolute():
+        model_path = config.PROJECT_ROOT / model_path
 
     if not model_path.exists():
         raise FileNotFoundError(
             f"Winning model artifact not found: {model_path}"
         )
 
-    # Retrieve the winning candidate's evaluation metrics.
+    # Retrieve validation metrics for the selected candidate.
     if candidate_name == "stacking_ensemble":
-        metrics = report["candidate_b"]
+        validation_metrics = report["candidate_b"]
+
     elif candidate_name == "best_individual_model":
-        metrics = report["candidate_a"]
+        validation_metrics = report["candidate_a"]
+
     else:
         raise ValueError(
             f"Unknown winning candidate: {candidate_name}"
         )
 
+    # Final test metrics belong only to the selected winner.
+    test_metrics = winner["test_metrics"]
+
     # Load the selected model and dataset.
     print(f"Selected candidate: {candidate_name}")
-    print(f"Loading model: {model_path}")
+    print(f"Loading deployment model: {model_path}")
 
     model = joblib.load(model_path)
 
@@ -104,18 +114,20 @@ def register_model() -> dict:
         run_name=f"customer-churn-{candidate_name}"
     ) as run:
 
-        # Log model metadata.
+        # Log model metadata and dataset split information.
         mlflow.log_params({
             "selected_candidate": candidate_name,
             "model_type": model_type,
             "base_algorithms": ", ".join(base_algorithm_names),
+            "training_records": report.get("training_records", "not_recorded"),
+            "validation_records": report["validation_records"],
             "test_records": report["test_records"],
             "selection_metric": report["selection_metric"],
             "model_artifact": model_path.name,
         })
 
-        # Log evaluation metrics for the selected model.
-        metric_names = [
+        # Log validation metrics separately.
+        validation_metric_names = [
             "accuracy",
             "precision",
             "recall",
@@ -125,8 +137,23 @@ def register_model() -> dict:
         ]
 
         mlflow.log_metrics({
-            name: metrics[name]
-            for name in metric_names
+            f"validation_{name}": validation_metrics[name]
+            for name in validation_metric_names
+        })
+
+        # Log final test metrics separately.
+        test_metric_names = [
+            "accuracy",
+            "precision",
+            "recall",
+            "f1_score",
+            "roc_auc",
+            "average_precision",
+        ]
+
+        mlflow.log_metrics({
+            f"test_{name}": test_metrics[name]
+            for name in test_metric_names
         })
 
         # Preserve the complete comparison report.
@@ -135,7 +162,7 @@ def register_model() -> dict:
             artifact_path="evaluation",
         )
 
-        # Log and register the model.
+        # Log and register the selected deployment model.
         model_info = mlflow.sklearn.log_model(
             sk_model=model,
             name="selected_churn_model",
@@ -155,6 +182,11 @@ def register_model() -> dict:
         f"name='{config.REGISTERED_MODEL_NAME}'"
     )
 
+    if not versions:
+        raise RuntimeError(
+            "MLflow did not return any registered model versions."
+        )
+
     latest_version = max(
         versions,
         key=lambda version: int(version.version),
@@ -167,5 +199,7 @@ def register_model() -> dict:
         "model_uri": model_info.model_uri,
         "tracking_uri": config.MLFLOW_TRACKING_URI,
         "selected_candidate": candidate_name,
-        "f1_score": metrics["f1_score"],
+        "validation_f1_score": validation_metrics["f1_score"],
+        "test_f1_score": test_metrics["f1_score"],
+        "f1_score": test_metrics["f1_score"],
     }

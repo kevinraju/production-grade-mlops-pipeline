@@ -1,9 +1,9 @@
 
-"""Train and save two competing customer churn model candidates."""
+"""Train and compare individual and ensemble customer churn models."""
 
 import joblib
-import pandas as pd
 
+from sklearn.calibration import CalibratedClassifierCV
 from sklearn.ensemble import (
     GradientBoostingClassifier,
     RandomForestClassifier,
@@ -25,14 +25,13 @@ from src.feature_engineering.build_features import (
     create_features,
     create_preprocessor,
 )
-
 from src.model_training import config
 
 
-def get_algorithm_configurations():
-    """Return the six algorithms and their search spaces."""
+def get_algorithm_config():
+    """Return classifiers and hyperparameter search spaces."""
 
-    return {
+    algorithms = {
         "logistic_regression": {
             "estimator": LogisticRegression(
                 max_iter=2000,
@@ -103,78 +102,102 @@ def get_algorithm_configurations():
         },
 
         "svm": {
-            "estimator": LinearSVC(
-                class_weight="balanced",
-                random_state=config.RANDOM_STATE,
-                max_iter=5000,
+            "estimator": CalibratedClassifierCV(
+                estimator=LinearSVC(
+                    class_weight="balanced",
+                    random_state=config.RANDOM_STATE,
+                    max_iter=5000,
+                ),
+                method="sigmoid",
+                cv=3,
             ),
             "parameters": {
-                "classifier__C": [0.01, 0.1, 1.0, 10.0],
-                "classifier__loss": ["hinge", "squared_hinge"],
+                "classifier__estimator__C": [
+                    0.01,
+                    0.1,
+                    1.0,
+                    10.0,
+                ],
+                "classifier__estimator__loss": [
+                    "hinge",
+                    "squared_hinge",
+                ],
             },
         },
     }
 
+    return algorithms
+
 
 def build_pipeline(classifier, features):
-    """Create a complete preprocessing and classification pipeline."""
+    """Create a preprocessing and classification pipeline."""
 
-    return Pipeline(
+    preprocessor = create_preprocessor(features)
+
+    pipeline = Pipeline(
         steps=[
-            ("preprocessor", create_preprocessor(features)),
+            ("preprocessor", preprocessor),
             ("classifier", classifier),
         ]
     )
 
+    return pipeline
 
-def train_model(dataframe: pd.DataFrame) -> dict:
-    """Tune six algorithms and train two competing model candidates."""
 
-    print("\nCUSTOMER CHURN MODEL TRAINING")
+def train_model(dataframe):
+    """Train six algorithms and build two candidate models."""
+
+    print("\nSTARTING MODEL TRAINING")
     print("=" * 55)
 
-    # Separate model features and target.
-    features = create_features(dataframe)
-    target = dataframe[config.TARGET_COLUMN].astype("int64")
+    # Separate input features and target.
+    X = create_features(dataframe)
+    y = dataframe[config.TARGET_COLUMN].astype("int64")
 
-    # Split before any preprocessing or model selection.
-    X_train, X_test, y_train, y_test = train_test_split(
-        features,
-        target,
+    # First split: 80% development data and 20% final test data.
+    X_development, X_test, y_development, y_test = train_test_split(
+        X,
+        y,
         test_size=config.TEST_SIZE,
         random_state=config.RANDOM_STATE,
-        stratify=target if config.STRATIFY else None,
+        stratify=y if config.STRATIFY else None,
     )
 
-    print(f"Training records: {len(X_train)}")
-    print(f"Test records: {len(X_test)}")
-    print(f"Input features: {features.shape[1]}")
+    # Second split: 75% training and 25% validation
+    # within the development data.
+    # Final proportions: 60% training, 20% validation, 20% test.
+    X_train, X_validation, y_train, y_validation = train_test_split(
+        X_development,
+        y_development,
+        test_size=0.25,
+        random_state=config.RANDOM_STATE,
+        stratify=y_development if config.STRATIFY else None,
+    )
 
-    # Stratified cross-validation for fair model selection.
+    print(f"Total records:      {len(X)}")
+    print(f"Training records:   {len(X_train)}")
+    print(f"Validation records: {len(X_validation)}")
+    print(f"Test records:       {len(X_test)}")
+
+    # Cross-validation is performed only on training data.
     cv = StratifiedKFold(
         n_splits=config.CV_FOLDS,
         shuffle=True,
         random_state=config.RANDOM_STATE,
     )
 
-    algorithm_configurations = get_algorithm_configurations()
+    algorithms = get_algorithm_config()
 
-    search_results = {}
-    best_estimators = {}
+    training_results = []
 
-    # Tune every requested individual algorithm.
+    # Tune all six algorithms.
     for algorithm_name in config.ALGORITHMS:
 
-        print(f"\n{'-' * 55}")
-        print(f"Training algorithm: {algorithm_name}")
-        print(f"{'-' * 55}")
+        print("\n" + "=" * 55)
+        print(f"TRAINING: {algorithm_name.upper()}")
+        print("=" * 55)
 
-        if algorithm_name not in algorithm_configurations:
-            raise ValueError(
-                f"Unknown algorithm in configuration: {algorithm_name}"
-            )
-
-        algorithm = algorithm_configurations[algorithm_name]
+        algorithm = algorithms[algorithm_name]
 
         pipeline = build_pipeline(
             algorithm["estimator"],
@@ -196,102 +219,119 @@ def train_model(dataframe: pd.DataFrame) -> dict:
 
         search.fit(X_train, y_train)
 
-        search_results[algorithm_name] = {
+        result = {
+            "algorithm": algorithm_name,
             "best_score": float(search.best_score_),
             "best_params": search.best_params_,
+            "best_estimator": search.best_estimator_,
         }
 
-        best_estimators[algorithm_name] = search.best_estimator_
+        training_results.append(result)
 
-        print(f"Best CV F1: {search.best_score_:.4f}")
+        print(f"\nBest CV F1: {search.best_score_:.4f}")
         print(f"Best parameters: {search.best_params_}")
 
-    # Rank algorithms using their cross-validation F1 scores.
-    ranked_algorithms = sorted(
-        search_results,
-        key=lambda name: search_results[name]["best_score"],
+    # Rank individual algorithms using training CV scores.
+    training_results.sort(
+        key=lambda result: result["best_score"],
         reverse=True,
     )
 
-    print("\nINDIVIDUAL ALGORITHM RANKING")
+    print("\nINDIVIDUAL MODEL RANKING")
     print("=" * 55)
 
-    for rank, name in enumerate(ranked_algorithms, start=1):
+    for index, result in enumerate(training_results, start=1):
         print(
-            f"{rank}. {name}: "
-            f"F1 = {search_results[name]['best_score']:.4f}"
+            f"{index}. {result['algorithm']}: "
+            f"{result['best_score']:.4f}"
         )
 
-    # Candidate A: strongest individual algorithm.
-    candidate_a_name = ranked_algorithms[0]
-    candidate_a = best_estimators[candidate_a_name]
+    # Candidate A: best individual model.
+    best_individual = training_results[0]
 
-    print(f"\nCandidate A selected: {candidate_a_name}")
+    candidate_a = best_individual["best_estimator"]
 
-    # Candidate B: stacking ensemble of the three strongest
-    # individual algorithms, with Logistic Regression as meta-model.
-    selected_base_names = ranked_algorithms[:3]
+    print("\nCANDIDATE A")
+    print("=" * 55)
+    print(f"Algorithm: {best_individual['algorithm']}")
+    print(f"CV F1: {best_individual['best_score']:.4f}")
 
-    base_estimators = [
+    # Candidate B: stacking ensemble of the top three algorithms.
+    top_three = training_results[:3]
+
+    stacking_estimators = [
         (
-            name,
-            best_estimators[name].named_steps["classifier"],
+            result["algorithm"],
+            result["best_estimator"].named_steps["classifier"],
         )
-        for name in selected_base_names
+        for result in top_three
     ]
 
-    candidate_b = Pipeline(
-        steps=[
-            ("preprocessor", create_preprocessor(X_train)),
-            (
-                "classifier",
-                StackingClassifier(
-                    estimators=base_estimators,
-                    final_estimator=LogisticRegression(
-                        max_iter=2000,
-                        class_weight="balanced",
-                        random_state=config.RANDOM_STATE,
-                    ),
-                    cv=StratifiedKFold(
-                        n_splits=config.STACKING_CV_FOLDS,
-                        shuffle=True,
-                        random_state=config.RANDOM_STATE,
-                    ),
-                    stack_method="auto",
-                    n_jobs=1,
-                ),
-            ),
-        ]
+    stacking_classifier = StackingClassifier(
+        estimators=stacking_estimators,
+        final_estimator=LogisticRegression(
+            max_iter=2000,
+            class_weight="balanced",
+            random_state=config.RANDOM_STATE,
+        ),
+        cv=config.STACKING_CV_FOLDS,
+        stack_method="auto",
+        n_jobs=1,
     )
 
-    print("\nTraining Candidate B: Stacking Ensemble")
-    print(f"Base algorithms: {selected_base_names}")
+    candidate_b = build_pipeline(
+        stacking_classifier,
+        X_train,
+    )
+
+    print("\nCANDIDATE B")
+    print("=" * 55)
+    print("Base algorithms:")
+
+    for result in top_three:
+        print(
+            f"- {result['algorithm']}: "
+            f"{result['best_score']:.4f}"
+        )
+
+    print("\nTraining stacking ensemble...")
 
     candidate_b.fit(X_train, y_train)
 
-    # Save both candidates under separate filenames.
-    config.MODEL_DIR.mkdir(parents=True, exist_ok=True)
+    # Save candidate models.
+    config.MODEL_DIR.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
 
-    joblib.dump(candidate_a, config.CANDIDATE_A_PATH)
-    joblib.dump(candidate_b, config.CANDIDATE_B_PATH)
+    joblib.dump(
+        candidate_a,
+        config.CANDIDATE_A_PATH,
+    )
+
+    joblib.dump(
+        candidate_b,
+        config.CANDIDATE_B_PATH,
+    )
 
     print("\nMODEL TRAINING COMPLETED")
     print("=" * 55)
-    print(f"Candidate A: {config.CANDIDATE_A_PATH}")
-    print(f"Candidate B: {config.CANDIDATE_B_PATH}")
+    print(f"Candidate A saved: {config.CANDIDATE_A_PATH}")
+    print(f"Candidate B saved: {config.CANDIDATE_B_PATH}")
 
     return {
-        "candidate_a": candidate_a,
-        "candidate_b": candidate_b,
-        "candidate_a_name": candidate_a_name,
-        "candidate_b_name": config.CANDIDATE_B_NAME,
-        "selected_base_algorithms": selected_base_names,
-        "search_results": search_results,
-        "ranked_algorithms": ranked_algorithms,
-        "X_train": X_train,
-        "X_test": X_test,
-        "y_train": y_train,
-        "y_test": y_test,
+        "training_results": training_results,
         "candidate_a_path": config.CANDIDATE_A_PATH,
         "candidate_b_path": config.CANDIDATE_B_PATH,
+        "candidate_a_algorithm": best_individual["algorithm"],
+        "candidate_a_cv_f1": best_individual["best_score"],
+        "top_three_algorithms": [
+            result["algorithm"] for result in top_three
+        ],
+        "X_train": X_train,
+        "X_validation": X_validation,
+        "X_test": X_test,
+        "y_train": y_train,
+        "y_validation": y_validation,
+        "y_test": y_test,
     }

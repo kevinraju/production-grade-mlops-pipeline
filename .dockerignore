@@ -30,6 +30,6 @@ tests/
 # Local API test payload
 api_test_request.json
 
-# Include only the version 3 deployment model
+# Include the selected deployment model
 models/*
-!models/candidate_b_stacking_ensemble.joblib
+!models/telecom_churn_pipeline.joblib
