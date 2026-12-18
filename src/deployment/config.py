@@ -10,7 +10,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 REGISTERED_MODEL_NAME = "telecom-churn-classifier"
 
 # Can be overridden when deploying a newly registered version.
-MODEL_VERSION = os.getenv("MODEL_VERSION", "3")
+MODEL_VERSION = os.getenv("MODEL_VERSION", "4")
 
 # Canonical artifact containing the winner selected during evaluation.
 MODEL_PATH = (

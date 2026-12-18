@@ -3,44 +3,48 @@ flowchart TB
     subgraph DATA["1. DATA ENGINEERING"]
         A["Raw Telecom Churn Dataset"] --> B["Data Ingestion"]
         B --> C["Data Cleaning"]
-        C --> D[("Cleaned Dataset")]
-        D --> E["Feature Engineering Checks"]
+        C --> D[("Cleaned Dataset<br/>100,000 Records")]
+        D --> E["Feature Engineering<br/>98 Model Features"]
     end
 
     subgraph ML["2. MODEL DEVELOPMENT"]
-        D --> F["Training Pipeline"]
-        F --> G["Six Algorithms + Hyperparameter Tuning"]
-        G --> H["Candidate A: Best Individual Model"]
-        G --> I["Candidate B: Stacking Ensemble"]
-        H --> J["Model Evaluation"]
+        E --> F["Training Pipeline"]
+        F --> G["Six Algorithms<br/>Hyperparameter Tuning"]
+        G --> H["Candidate A<br/>XGBoost"]
+        G --> I["Candidate B<br/>Stacking Ensemble"]
+        H --> J["Validation Evaluation"]
         I --> J
-        J --> K["Select Winner by Test F1"]
-        K --> L["MLflow Model Registry"]
-        L --> M["Exported Model Artifact"]
+        J --> K["Select Winner<br/>Validation F1"]
+        K --> L["Selected Candidate B"]
+        L --> M["Final Test Evaluation<br/>Untouched Test Set"]
+        M --> N["MLflow Model Registry<br/>Version 4"]
+        N --> O["Exported Joblib Artifact"]
     end
 
     subgraph DEPLOY["3. DEPLOYMENT"]
-        M --> N["Docker Image"]
-        N --> O["FastAPI Prediction API"]
-        P["deploy_local.ps1"] --> N
-        Q["GitHub Actions CI"] --> R["Automated Tests"]
-        Q --> S["Docker Compose Validation"]
-        Q --> T["Docker Image Build"]
+        O --> P["Docker Image"]
+        P --> Q["FastAPI Prediction API"]
+        R["deploy_local.ps1"] --> P
+        S["GitHub Actions CI"] --> T["Automated Tests"]
+        S --> U["Docker Compose Validation"]
+        S --> V["Docker Image Build"]
     end
 
     subgraph MON["4. MONITORING"]
-        O --> U["Prediction Logs"]
-        O --> V["API Request Logs"]
-        O --> W["Feature Observation Logs"]
-        O --> X["Prometheus Metrics"]
-        X --> Y["Prometheus"]
-        Y --> Z["Grafana Dashboard"]
-        U --> AA["Monitoring Summary Report"]
+        Q --> W["Prediction Logs"]
+        Q --> X["API Request Logs"]
+        Q --> Y["Feature Observation Logs"]
+        Q --> Z["Prometheus Metrics"]
+        Z --> AA["Prometheus"]
+        AA --> AB["Grafana Dashboard"]
+        W --> AC["Monitoring Summary"]
     end
 
     subgraph DRIFT["5. DRIFT DETECTION"]
-        D --> AB["Baseline Evidently Report"]
-        W --> AC["Production Drift Report"]
-        D --> AD["Reference Dataset Sample"]
-        AD --> AC
+        D --> AD["Baseline Evidently Report"]
+        D --> AE["Reference Dataset"]
+        Y --> AF["Production Feature Observations"]
+        AE --> AG["Production Drift Analysis"]
+        AF --> AG
+        AG --> AH["Production Drift Report<br/>Validation Pending"]
     end

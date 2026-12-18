@@ -74,7 +74,7 @@ def test_root_endpoint(mock_api):
     assert response.json()["message"] == (
         "Customer Churn Prediction API"
     )
-    assert response.json()["model_version"] == "3"
+    assert response.json()["model_version"] == "4"
 
 
 def test_health_endpoint(mock_api):
@@ -109,7 +109,7 @@ def test_successful_prediction(mock_api):
     assert result["model_name"] == (
         "telecom-churn-classifier"
     )
-    assert result["model_version"] == "3"
+    assert result["model_version"] == "4"
     assert result["total_records"] == 1
 
     prediction = result["predictions"][0]

@@ -27,6 +27,7 @@ data/features/*
 # Model artifacts
 *.pkl
 *.joblib
+!models/telecom_churn_pipeline.joblib
 *.onnx
 
 # Logs

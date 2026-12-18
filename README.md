@@ -4,30 +4,32 @@
 
 An end-to-end MLOps project implementing the machine learning lifecycle for telecom customer churn prediction, covering data ingestion, data engineering, feature engineering, model development, evaluation, registration, deployment, monitoring, and continuous integration.
 
-The project uses a telecom customer churn dataset containing **100,000 records** and a stacking ensemble model registered with MLflow.
+The project uses a telecom customer churn dataset containing **100,000 records**, with a stacking ensemble selected through validation-based model comparison and registered using MLflow.
 
 ## System Architecture
 
-The following diagram illustrates the end-to-end architecture of the customer churn MLOps pipeline, from data ingestion and model development to deployment and production monitoring.
+The following diagram illustrates the end-to-end architecture of the customer churn MLOps pipeline, from data engineering and model development to deployment, monitoring, and drift analysis.
 
 ![System Architecture](docs/images/system-architecture.png)
+
+The editable Mermaid source is available at [`docs/images/system-architecture.mmd`](docs/images/system-architecture.mmd).
 
 The pipeline consists of the following stages:
 
 1. **Data Ingestion:** Loads the telecom customer churn dataset.
 2. **Data Engineering:** Cleans and prepares the raw data.
 3. **Feature Engineering:** Prepares numerical and categorical features and preprocessing pipelines.
-4. **Model Training:** Trains and compares multiple machine learning algorithms.
-5. **Model Evaluation:** Evaluates candidate models using classification metrics.
+4. **Model Training:** Trains and tunes six machine learning algorithms.
+5. **Model Evaluation:** Compares candidate models using validation metrics and evaluates the selected model on an untouched test set.
 6. **Model Registry:** Tracks experiments and registers the selected model using MLflow.
 7. **Model Deployment:** Serves predictions through a Dockerized FastAPI application.
-8. **Monitoring:** Uses Prometheus and Grafana to monitor application and prediction activity.
-9. **Data Drift Detection:** Uses Evidently AI to generate baseline and production drift reports.
-10. **Continuous Integration:** Uses GitHub Actions to automate testing and Docker image builds.
+8. **Monitoring:** Uses JSONL logs, Prometheus, and Grafana to monitor application and prediction activity.
+9. **Data Drift Detection:** Includes Evidently AI workflows for baseline and production feature drift analysis.
+10. **Continuous Integration:** Uses GitHub Actions to automate testing, Docker Compose validation, and Docker image builds.
 
 ### CI/CD and Deployment Workflow
 
-- **Continuous Integration:** GitHub Actions installs development dependencies, runs automated tests, validates the Docker Compose configuration, and builds the Docker image.
+- **Continuous Integration:** GitHub Actions installs development dependencies, runs automated tests, validates Docker Compose configuration, and builds the Docker image.
 - **Local Deployment:** A PowerShell deployment script builds the Docker image, checks a candidate container's health, and replaces the existing production container after verification.
 - **Container Orchestration:** Docker Compose runs the API, Prometheus, and Grafana services locally.
 - **Deployment Environment:** The application runs locally through Docker Desktop. GitHub Actions handles CI; it does not automatically deploy to a cloud environment.
@@ -54,11 +56,11 @@ The pipeline consists of the following stages:
 - **Domain:** Telecom Customer Churn
 - **Dataset Size:** 100,000 records
 - **Target Variable:** Customer churn
-- **Feature Count:** 98 features used for model training.
+- **Feature Count:** 98 model input features.
 
 The data engineering stage validates the dataset, handles missing values, checks identifiers and target labels, and produces a cleaned dataset.
 
-The feature engineering module separates the target variable from the model inputs and builds preprocessing pipelines.
+The feature engineering module separates the target variable from model inputs and builds preprocessing pipelines.
 
 The preprocessing pipeline includes:
 
@@ -80,7 +82,16 @@ Six machine learning algorithms are trained and compared:
 
 Hyperparameter tuning is performed using `RandomizedSearchCV` with stratified cross-validation.
 
-Two model candidates are evaluated.
+The dataset is divided into:
+
+| Dataset | Records |
+|---|---:|
+| Training | 60,000 |
+| Validation | 20,000 |
+| Test | 20,000 |
+| **Total** | **100,000** |
+
+Two model candidates are developed.
 
 ### Candidate A — Best Individual Model
 
@@ -88,7 +99,7 @@ XGBoost was selected as the best-performing individual model based on cross-vali
 
 ### Candidate B — Stacking Ensemble
 
-The stacking ensemble combines the top three base estimators:
+The stacking ensemble combines three base estimators:
 
 - XGBoost
 - Gradient Boosting
@@ -96,24 +107,48 @@ The stacking ensemble combines the top three base estimators:
 
 Logistic Regression is used as the final estimator.
 
-Candidate B achieved better results across the reported evaluation metrics and was selected for deployment.
+Candidate A and Candidate B are compared using validation F1. Candidate B achieves the higher validation F1 and is selected for final evaluation.
 
 ## Model Evaluation
 
-Both candidates are evaluated using the same held-out test dataset.
+### Validation Performance Comparison
+
+Both candidates are evaluated on the same validation dataset. Candidate selection is based on validation F1 rather than the final test results.
 
 | Metric | Candidate A: XGBoost | Candidate B: Stacking |
 |---|---:|---:|
-| Accuracy | 63.08% | **63.26%** |
-| Precision | 62.07% | **62.24%** |
-| Recall | 65.55% | **65.76%** |
-| F1 Score | 63.76% | **63.95%** |
-| ROC-AUC | 68.50% | **68.74%** |
-| Average Precision | 67.20% | **67.43%** |
+| Accuracy | 63.66% | **63.78%** |
+| Precision | 62.88% | **62.93%** |
+| Recall | 65.09% | **65.52%** |
+| F1 Score | 63.97% | **64.20%** |
+| ROC-AUC | 69.02% | **69.12%** |
+| Average Precision | 67.48% | **67.62%** |
 
-**Selected Model:** Candidate B — Stacking Ensemble
+**Selected Model:** Candidate B — Stacking Ensemble.
 
-The stacking ensemble achieved a modest improvement across all reported evaluation metrics and was selected as the deployment model based on its test-set F1 score.
+Candidate B achieved a validation F1 score of **0.6420**, compared with 0.6397 for Candidate A.
+
+### Final Test Performance
+
+After selecting Candidate B using validation results, the model is evaluated once on the untouched test dataset.
+
+| Metric | Candidate B |
+|---|---:|
+| Accuracy | 63.47% |
+| Precision | 62.52% |
+| Recall | 65.61% |
+| F1 Score | 64.03% |
+| ROC-AUC | 68.96% |
+| Average Precision | 67.61% |
+
+The final test confusion matrix is:
+
+| | Predicted No Churn | Predicted Churn |
+|---|---:|---:|
+| Actual No Churn | 6,190 | 3,898 |
+| Actual Churn | 3,409 | 6,503 |
+
+The untouched test results provide an estimate of the selected model's generalization performance.
 
 ## Model Registry
 
@@ -121,17 +156,19 @@ MLflow is used for experiment tracking and model registration.
 
 - **Experiment Name:** `telecom-churn-classification`
 - **Registered Model:** `telecom-churn-classifier`
-- **Selected Model Version:** `3`
+- **Selected Model Version:** `4`
 - **Model Type:** `StackingClassifier`
-- **Model Artifact:** `models/candidate_b_stacking_ensemble.joblib`
+- **Deployment Artifact:** `models/telecom_churn_pipeline.joblib`
 
 The registration workflow reads the evaluation report, identifies the winning candidate, and registers the selected model with MLflow.
 
 The deployment application loads the exported Joblib artifact locally rather than fetching the model directly from the MLflow registry at startup.
 
+The model version is provided to the API through deployment configuration and environment variables.
+
 ## Model Deployment
 
-The selected model is deployed through a FastAPI application.
+The selected model is deployed through a FastAPI application packaged using Docker.
 
 ### Running Locally
 
@@ -193,7 +230,7 @@ The script performs the following operations:
 2. Verifies Docker availability.
 3. Builds the Docker image.
 4. Starts a candidate container on a separate port.
-5. Checks candidate API health and verifies model version 3.
+5. Checks candidate API health and verifies model version 4.
 6. Preserves the existing production container.
 7. Starts and verifies the new production container.
 8. Restores the previous container if deployment fails.
@@ -221,13 +258,36 @@ Docker volumes preserve Prometheus and Grafana data across container replacement
 
 ### Prediction Output
 
-The prediction endpoint returns:
+The `/predict` endpoint accepts customer records containing exactly 98 expected model features.
+
+The response includes:
 
 - Predicted customer churn class.
 - Churn probability.
 - Prediction confidence.
+- Model name and version.
 
-The API validates the incoming feature set before generating predictions.
+Example response from a verified local API request:
+
+```json
+{
+  "model_name": "telecom-churn-classifier",
+  "model_version": "4",
+  "total_records": 1,
+  "predictions": [
+    {
+      "prediction": "NO_CHURN",
+      "churn_prediction": 0,
+      "probability_churn": 0.4298,
+      "confidence": 0.5702
+    }
+  ]
+}
+```
+
+This is an example prediction for one customer record, not a guarantee of future customer behaviour.
+
+The API validates incoming feature sets before generating predictions.
 
 ## Monitoring and Observability
 
@@ -250,6 +310,8 @@ reports/monitoring/
 
 The monitoring module also generates summary statistics, including prediction counts, average confidence, request latency, and API errors.
 
+Prediction logging, API request logging, and production feature observation logging have been verified.
+
 ### Prometheus
 
 Prometheus collects application metrics exposed by the FastAPI `/metrics` endpoint.
@@ -270,7 +332,7 @@ Grafana provides dashboards for visualizing application performance and predicti
 
 ### Evidently AI
 
-Evidently AI is used for data drift detection through two separate workflows.
+Evidently AI is incorporated for data drift analysis through separate baseline and production workflows.
 
 **Baseline Data Drift Report**
 
@@ -279,12 +341,14 @@ Evidently AI is used for data drift detection through two separate workflows.
 - Creates independent reference and comparison samples.
 - Generates an HTML data drift report.
 
-**Production Data Drift Report**
+**Production Data Drift Analysis**
 
 - Uses the cleaned dataset as reference data.
-- Loads feature observations recorded by the prediction API.
-- Compares reference features against actual API observations.
-- Generates an HTML production drift report.
+- Uses feature observations recorded by the prediction API.
+- Compares reference features against production observations.
+- Includes a workflow for generating a production drift report.
+
+Production feature observation logging has been verified. The complete production drift analysis and its report still require validation.
 
 Generated reports are available under:
 
@@ -324,7 +388,9 @@ The CI pipeline performs the following steps:
 5. Validates the Docker Compose configuration.
 6. Builds the Docker image.
 
-The workflow has successfully completed on GitHub Actions.
+The Docker build uses the selected production model artifact included in the repository.
+
+The local test suite currently reports **8 passing tests**. The tests produce three dependency/framework deprecation warnings, which do not affect their passing status.
 
 ## Project Structure
 
@@ -342,9 +408,12 @@ production-grade-mlops-pipeline/
 |-- docs/
 |   |-- images/
 |       |-- .gitkeep
+|       |-- system-architecture.mmd
+|       |-- system-architecture.png
 |
 |-- models/
 |   |-- candidate_b_stacking_ensemble.joblib
+|   |-- telecom_churn_pipeline.joblib
 |
 |-- monitoring/
 |   |-- prometheus/
@@ -388,14 +457,18 @@ production-grade-mlops-pipeline/
 - [x] Machine learning model training
 - [x] Candidate model comparison
 - [x] Stacking ensemble development
-- [x] Model evaluation
+- [x] Validation-based model selection
+- [x] Final test evaluation
 - [x] MLflow experiment tracking and model registration
 - [x] FastAPI prediction service
 - [x] Docker containerization
 - [x] Docker Compose orchestration
 - [x] Prometheus monitoring
 - [x] Grafana dashboard
-- [x] Evidently AI data drift reporting
+- [x] Prediction and API request logging
+- [x] Production feature observation logging
+- [x] Evidently AI baseline drift workflow
+- [ ] Production drift analysis validation
 - [x] Automated testing
 - [x] GitHub Actions CI workflow
 - [x] System architecture documentation
@@ -404,6 +477,7 @@ production-grade-mlops-pipeline/
 
 - Automated model retraining and validation.
 - Advanced model performance monitoring.
+- Complete production drift validation and alerting.
 - Cloud-based deployment.
 - Further model performance optimization.
 - Persistent storage for production API monitoring logs.
