@@ -1,0 +1,46 @@
+
+flowchart TB
+    subgraph DATA["1. DATA ENGINEERING"]
+        A["Raw Telecom Churn Dataset"] --> B["Data Ingestion"]
+        B --> C["Data Cleaning"]
+        C --> D[("Cleaned Dataset")]
+        D --> E["Feature Engineering Checks"]
+    end
+
+    subgraph ML["2. MODEL DEVELOPMENT"]
+        D --> F["Training Pipeline"]
+        F --> G["Six Algorithms + Hyperparameter Tuning"]
+        G --> H["Candidate A: Best Individual Model"]
+        G --> I["Candidate B: Stacking Ensemble"]
+        H --> J["Model Evaluation"]
+        I --> J
+        J --> K["Select Winner by Test F1"]
+        K --> L["MLflow Model Registry"]
+        L --> M["Exported Model Artifact"]
+    end
+
+    subgraph DEPLOY["3. DEPLOYMENT"]
+        M --> N["Docker Image"]
+        N --> O["FastAPI Prediction API"]
+        P["deploy_local.ps1"] --> N
+        Q["GitHub Actions CI"] --> R["Automated Tests"]
+        Q --> S["Docker Compose Validation"]
+        Q --> T["Docker Image Build"]
+    end
+
+    subgraph MON["4. MONITORING"]
+        O --> U["Prediction Logs"]
+        O --> V["API Request Logs"]
+        O --> W["Feature Observation Logs"]
+        O --> X["Prometheus Metrics"]
+        X --> Y["Prometheus"]
+        Y --> Z["Grafana Dashboard"]
+        U --> AA["Monitoring Summary Report"]
+    end
+
+    subgraph DRIFT["5. DRIFT DETECTION"]
+        D --> AB["Baseline Evidently Report"]
+        W --> AC["Production Drift Report"]
+        D --> AD["Reference Dataset Sample"]
+        AD --> AC
+    end
