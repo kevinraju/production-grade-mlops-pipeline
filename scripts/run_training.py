@@ -1,13 +1,14 @@
 
-"""Execute the customer churn model training pipeline."""
+"""Execute the multi-algorithm customer churn training pipeline."""
 
 import pandas as pd
 
-from src.model_training.train import train_model
 from src.model_training import config
+from src.model_training.train import train_model
 
 
 def main():
+    """Load the dataset and train both model candidates."""
 
     if not config.DATA_PATH.exists():
         raise FileNotFoundError(
@@ -21,14 +22,13 @@ def main():
 
     print(f"Dataset loaded: {dataframe.shape}")
 
-    print("\nStarting model training...")
+    print("\nStarting multi-algorithm model training...")
 
     results = train_model(dataframe)
 
     print("\nMODEL TRAINING REPORT")
-    print("=" * 45)
+    print("=" * 55)
 
-    print(f"Model: {config.MODEL_NAME}")
     print(f"Training records: {len(results['X_train'])}")
     print(f"Testing records: {len(results['X_test'])}")
 
@@ -40,13 +40,35 @@ def main():
     print("\nTesting:")
     print(results["y_test"].value_counts().to_dict())
 
-    print("\nMODEL ARTIFACT")
-    print("-" * 45)
+    print("\nINDIVIDUAL ALGORITHM RANKING")
+    print("-" * 55)
 
-    print(f"Saved pipeline: {results['model_path']}")
+    for rank, name in enumerate(
+        results["ranked_algorithms"],
+        start=1,
+    ):
+        score = results["search_results"][name]["best_score"]
 
-    print("\nPreprocessing fitted on training data only.")
-    print("Random Forest training completed successfully.")
+        print(f"{rank}. {name}: CV F1 = {score:.4f}")
+
+    print("\nMODEL CANDIDATES")
+    print("-" * 55)
+
+    print(
+        f"Candidate A ({results['candidate_a_name']}): "
+        f"{results['candidate_a_path']}"
+    )
+
+    print(
+        f"Candidate B ({results['candidate_b_name']}): "
+        f"{results['candidate_b_path']}"
+    )
+
+    print("\nSTACKING BASE ALGORITHMS")
+    print(results["selected_base_algorithms"])
+
+    print("\nPreprocessing is fitted within the training pipeline.")
+    print("The test dataset remains untouched during model selection.")
 
 
 if __name__ == "__main__":

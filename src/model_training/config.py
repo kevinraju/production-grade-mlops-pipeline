@@ -22,16 +22,40 @@ TEST_SIZE = 0.20
 RANDOM_STATE = 42
 STRATIFY = True
 
-# Model configuration
-MODEL_NAME = "random_forest"
-N_ESTIMATORS = 200
-MAX_DEPTH = 15
-MIN_SAMPLES_SPLIT = 10
-MIN_SAMPLES_LEAF = 5
-CLASS_WEIGHT = "balanced"
+# Cross-validation and hyperparameter search
+CV_FOLDS = 3
+SEARCH_ITERATIONS = 5
+SCORING_METRIC = "f1"
 N_JOBS = -1
+
+# Algorithms to evaluate
+ALGORITHMS = [
+    "logistic_regression",
+    "decision_tree",
+    "random_forest",
+    "gradient_boosting",
+    "xgboost",
+    "svm",
+]
+
+# Candidate model configuration
+CANDIDATE_A_NAME = "best_individual_model"
+CANDIDATE_B_NAME = "stacking_ensemble"
+
+# Stacking configuration
+STACKING_CV_FOLDS = 3
 
 # Model artifact configuration
 MODEL_DIR = PROJECT_ROOT / "models"
 
 MODEL_PATH = MODEL_DIR / "telecom_churn_pipeline.joblib"
+
+CANDIDATE_A_PATH = MODEL_DIR / "candidate_a_best_individual.joblib"
+CANDIDATE_B_PATH = MODEL_DIR / "candidate_b_stacking_ensemble.joblib"
+
+# Model comparison report
+EVALUATION_DIR = PROJECT_ROOT / "reports" / "evaluation"
+
+COMPARISON_REPORT_PATH = (
+    EVALUATION_DIR / "candidate_comparison.json"
+)

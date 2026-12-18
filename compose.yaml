@@ -1,0 +1,53 @@
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: customer-churn-api:local
+    container_name: customer-churn-container
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+    networks:
+      - churn-network
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: customer-churn-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    restart: unless-stopped
+    depends_on:
+      - api
+    networks:
+      - churn-network
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: customer-churn-grafana
+    ports:
+      - "3000:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+    restart: unless-stopped
+    depends_on:
+      - prometheus
+    networks:
+      - churn-network
+
+networks:
+  churn-network:
+    driver: bridge
+
+volumes:
+  prometheus-data:
+    external: true
+    name: customer-churn-prometheus-data
+
+  grafana-data:
+    external: true
+    name: customer-churn-grafana-data

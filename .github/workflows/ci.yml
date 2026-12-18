@@ -10,8 +10,8 @@ on:
       - main
 
 jobs:
-  test:
-    name: Run API Tests
+  test-and-build:
+    name: Test API and Build Docker Image
     runs-on: ubuntu-latest
 
     steps:
@@ -31,3 +31,11 @@ jobs:
       - name: Run automated tests
         run: |
           python -m pytest tests/ -v
+
+      - name: Validate Docker Compose configuration
+        run: |
+          docker compose config --quiet
+
+      - name: Build Docker image
+        run: |
+          docker build -t customer-churn-api:ci .

@@ -1,0 +1,105 @@
+{
+    "selection_metric": "f1_score",
+    "test_records": 20000,
+    "candidate_a": {
+        "candidate_name": "best_individual_model",
+        "test_records": 20000,
+        "accuracy": 0.63075,
+        "precision": 0.6207127161555365,
+        "recall": 0.6554681194511703,
+        "f1_score": 0.6376171549143727,
+        "roc_auc": 0.6849982612653525,
+        "average_precision": 0.6720233053502352,
+        "score_type": "probability",
+        "confusion_matrix": [
+            [
+                6118,
+                3970
+            ],
+            [
+                3415,
+                6497
+            ]
+        ],
+        "classification_report": {
+            "No Churn": {
+                "precision": 0.641770691282912,
+                "recall": 0.6064631245043616,
+                "f1-score": 0.6236175526221905,
+                "support": 10088.0
+            },
+            "Churn": {
+                "precision": 0.6207127161555365,
+                "recall": 0.6554681194511703,
+                "f1-score": 0.6376171549143727,
+                "support": 9912.0
+            },
+            "accuracy": 0.63075,
+            "macro avg": {
+                "precision": 0.6312417037192242,
+                "recall": 0.630965621977766,
+                "f1-score": 0.6306173537682815,
+                "support": 20000.0
+            },
+            "weighted avg": {
+                "precision": 0.6313343588097847,
+                "recall": 0.63075,
+                "f1-score": 0.630555755518196,
+                "support": 20000.0
+            }
+        }
+    },
+    "candidate_b": {
+        "candidate_name": "stacking_ensemble",
+        "test_records": 20000,
+        "accuracy": 0.6326,
+        "precision": 0.6224216959511077,
+        "recall": 0.6575867635189669,
+        "f1_score": 0.6395211930926217,
+        "roc_auc": 0.6873754103517777,
+        "average_precision": 0.674264264612747,
+        "score_type": "probability",
+        "confusion_matrix": [
+            [
+                6134,
+                3954
+            ],
+            [
+                3394,
+                6518
+            ]
+        ],
+        "classification_report": {
+            "No Churn": {
+                "precision": 0.6437867338371117,
+                "recall": 0.6080491673275178,
+                "f1-score": 0.6254078303425775,
+                "support": 10088.0
+            },
+            "Churn": {
+                "precision": 0.6224216959511077,
+                "recall": 0.6575867635189669,
+                "f1-score": 0.6395211930926217,
+                "support": 9912.0
+            },
+            "accuracy": 0.6326,
+            "macro avg": {
+                "precision": 0.6331042148941097,
+                "recall": 0.6328179654232424,
+                "f1-score": 0.6324645117175995,
+                "support": 20000.0
+            },
+            "weighted avg": {
+                "precision": 0.6331982210608081,
+                "recall": 0.6326,
+                "f1-score": 0.6324024129214993,
+                "support": 20000.0
+            }
+        }
+    },
+    "winner": {
+        "candidate_name": "stacking_ensemble",
+        "model_path": "models/candidate_b_stacking_ensemble.joblib",
+        "f1_score": 0.6395211930926217
+    }
+}

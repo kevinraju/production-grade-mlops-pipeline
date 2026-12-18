@@ -30,6 +30,6 @@ tests/
 # Local API test payload
 api_test_request.json
 
-# Other model artifacts
+# Include only the version 3 deployment model
 models/*
-!models/telecom_churn_classifier_v2.joblib
+!models/candidate_b_stacking_ensemble.joblib

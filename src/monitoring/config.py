@@ -20,3 +20,8 @@ API_REQUEST_LOG_PATH = (
     MONITORING_DIR
     / "api_requests.jsonl"
 )
+
+FEATURE_OBSERVATION_LOG_PATH = (
+    MONITORING_DIR
+    / "feature_observations.jsonl"
+)

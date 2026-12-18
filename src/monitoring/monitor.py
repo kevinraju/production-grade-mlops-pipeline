@@ -9,6 +9,7 @@ from src.monitoring.config import (
     MONITORING_DIR,
     PREDICTION_LOG_PATH,
     API_REQUEST_LOG_PATH,
+    FEATURE_OBSERVATION_LOG_PATH,
 )
 
 
@@ -47,6 +48,24 @@ def record_prediction(
     }
 
     _write_log(PREDICTION_LOG_PATH, event)
+
+
+def record_feature_observation(
+    features,
+    model_version,
+):
+    """Record input features used for a successful prediction."""
+
+    event = {
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "model_version": str(model_version),
+        "features": features,
+    }
+
+    _write_log(
+        FEATURE_OBSERVATION_LOG_PATH,
+        event,
+    )
 
 
 def record_api_request(

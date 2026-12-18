@@ -18,12 +18,18 @@ $CandidatePort = 8001
 $ProductionPort = 8000
 
 $ExpectedModelName = "telecom-churn-classifier"
-$ExpectedModelVersion = "2"
+$ExpectedModelVersion = "3"
 
 $CandidateHealthUrl = "http://localhost:$CandidatePort/health"
 $ProductionHealthUrl = "http://localhost:$ProductionPort/health"
 
 Set-Location $ProjectRoot
+
+# ==========================================
+# MODEL ARTIFACT
+# ==========================================
+
+$ModelPath = Join-Path $ProjectRoot "models\candidate_b_stacking_ensemble.joblib"
 
 # ==========================================
 # DOCKER CONTAINER LOOKUP
@@ -45,35 +51,6 @@ function Get-DockerContainerId {
     }
 
     return $null
-}
-
-# ==========================================
-# PRE-DEPLOYMENT CHECKS
-# ==========================================
-
-Write-Host "`nStarting local deployment..." -ForegroundColor Cyan
-
-$ModelPath = Join-Path $ProjectRoot "models\telecom_churn_classifier_v2.joblib"
-
-if (-not (Test-Path $ModelPath)) {
-    throw "Model artifact not found: $ModelPath"
-}
-
-Write-Host "Model artifact found." -ForegroundColor Green
-
-docker info *> $null
-
-if ($LASTEXITCODE -ne 0) {
-    throw "Docker is not running. Start Docker Desktop."
-}
-
-Write-Host "Docker is available." -ForegroundColor Green
-
-# Never overwrite an existing backup
-$ExistingBackup = Get-DockerContainerId -Name $BackupContainer
-
-if ($ExistingBackup) {
-    throw "Backup container already exists. Inspect it before deployment."
 }
 
 # ==========================================
@@ -112,11 +89,37 @@ function Test-ApiHealth {
 }
 
 # ==========================================
+# PRE-DEPLOYMENT CHECKS
+# ==========================================
+
+Write-Host "`nStarting local deployment..." -ForegroundColor Cyan
+
+if (-not (Test-Path $ModelPath)) {
+    throw "Model artifact not found: $ModelPath"
+}
+
+Write-Host "Version 3 stacking ensemble found." -ForegroundColor Green
+
+docker info *> $null
+
+if ($LASTEXITCODE -ne 0) {
+    throw "Docker is not running. Start Docker Desktop."
+}
+
+Write-Host "Docker is available." -ForegroundColor Green
+
+# Never overwrite an existing backup
+$ExistingBackup = Get-DockerContainerId -Name $BackupContainer
+
+if ($ExistingBackup) {
+    throw "Backup container already exists. Inspect it before deployment."
+}
+
+# ==========================================
 # DEPLOYMENT STATE
 # ==========================================
 
 $OldContainerMoved = $false
-$DeploymentStarted = $false
 
 try {
 
@@ -174,11 +177,11 @@ try {
     Write-Host "`nChecking candidate API health..." -ForegroundColor Cyan
 
     if (-not (Test-ApiHealth -Url $CandidateHealthUrl)) {
-        throw "Candidate health check failed."
+        throw "Candidate health check failed. Production has not been changed."
     }
 
     Write-Host "Candidate API is healthy." -ForegroundColor Green
-    Write-Host "Model version 2 verified." -ForegroundColor Green
+    Write-Host "Model version 3 verified." -ForegroundColor Green
 
     # Remove candidate to free port 8001
     docker rm -f $CandidateContainer
@@ -213,6 +216,8 @@ try {
         }
 
         $OldContainerMoved = $true
+
+        Write-Host "Previous production container preserved." -ForegroundColor Green
     }
 
     # ======================================
@@ -231,8 +236,6 @@ try {
         throw "New production container failed to start."
     }
 
-    $DeploymentStarted = $true
-
     # ======================================
     # STEP 7: VERIFY PRODUCTION
     # ======================================
@@ -244,6 +247,7 @@ try {
     }
 
     Write-Host "Production API is healthy." -ForegroundColor Green
+    Write-Host "Model version 3 is running." -ForegroundColor Green
 
     # ======================================
     # STEP 8: REMOVE BACKUP AFTER SUCCESS
@@ -275,6 +279,7 @@ try {
     Write-Host "API URL: $ProductionHealthUrl"
     Write-Host "Model: $ExpectedModelName"
     Write-Host "Model Version: $ExpectedModelVersion"
+    Write-Host "Candidate: Stacking Ensemble"
 
 }
 catch {
@@ -296,6 +301,7 @@ catch {
         $FailedProduction = Get-DockerContainerId -Name $ContainerName
 
         if ($FailedProduction) {
+
             docker rm -f $ContainerName
 
             if ($LASTEXITCODE -ne 0) {
@@ -312,7 +318,7 @@ catch {
         docker start $ContainerName
 
         if ($LASTEXITCODE -ne 0) {
-            throw "Previous container was restored by name but failed to start."
+            throw "Previous production container was restored by name but failed to start."
         }
 
         Write-Host "Previous production container restored." -ForegroundColor Green

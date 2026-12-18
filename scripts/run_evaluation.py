@@ -1,7 +1,5 @@
 
-"""Execute and display the customer churn model evaluation."""
-
-import json
+"""Execute and display the two-candidate model comparison."""
 
 import pandas as pd
 
@@ -9,7 +7,26 @@ from src.model_evaluation.evaluate import evaluate_model
 from src.model_training import config
 
 
+def display_metrics(name, metrics):
+    """Display classification metrics for one candidate."""
+
+    print(f"\n{name}")
+    print("-" * 55)
+
+    print(f"Accuracy:          {metrics['accuracy']:.4f}")
+    print(f"Precision:         {metrics['precision']:.4f}")
+    print(f"Recall:            {metrics['recall']:.4f}")
+    print(f"F1-score:          {metrics['f1_score']:.4f}")
+    print(f"ROC-AUC:           {metrics['roc_auc']:.4f}")
+    print(f"Average Precision: {metrics['average_precision']:.4f}")
+    print(f"Score type:        {metrics['score_type']}")
+
+    print("\nConfusion Matrix:")
+    print(metrics["confusion_matrix"])
+
+
 def main():
+    """Load the dataset and compare both trained candidates."""
 
     if not config.DATA_PATH.exists():
         raise FileNotFoundError(
@@ -23,66 +40,36 @@ def main():
 
     print(f"Dataset loaded: {dataframe.shape}")
 
-    print("\nStarting model evaluation...")
+    print("\nStarting candidate comparison...")
 
     results = evaluate_model(dataframe)
-    metrics = results["metrics"]
 
-    print("\nMODEL EVALUATION REPORT")
-    print("=" * 45)
+    print("\nMODEL COMPARISON REPORT")
+    print("=" * 55)
 
-    print(f"Model: {metrics['model_name']}")
-    print(f"Test records: {metrics['test_records']}")
+    print(f"Test records: {results['comparison']['test_records']}")
 
-    print("\nCLASSIFICATION METRICS")
-    print("-" * 45)
-
-    print(f"Accuracy:          {metrics['accuracy']:.4f}")
-    print(f"Precision:         {metrics['precision']:.4f}")
-    print(f"Recall:            {metrics['recall']:.4f}")
-    print(f"F1-score:          {metrics['f1_score']:.4f}")
-    print(f"ROC-AUC:           {metrics['roc_auc']:.4f}")
-    print(f"Average Precision: {metrics['average_precision']:.4f}")
-
-    print("\nCONFUSION MATRIX")
-    print("-" * 45)
-    print("Rows = Actual | Columns = Predicted")
-    print("                 Predicted")
-    print("                 No Churn   Churn")
-
-    matrix = metrics["confusion_matrix"]
-
-    print(f"Actual No Churn   {matrix[0][0]:8d} {matrix[0][1]:8d}")
-    print(f"Actual Churn      {matrix[1][0]:8d} {matrix[1][1]:8d}")
-
-    print("\nCLASSIFICATION REPORT")
-    print("-" * 45)
-
-    report = metrics["classification_report"]
-
-    print(
-        f"{'Class':<15}"
-        f"{'Precision':>12}"
-        f"{'Recall':>10}"
-        f"{'F1-score':>11}"
+    display_metrics(
+        "Candidate A - Best Individual Model",
+        results["metrics_a"],
     )
 
-    for class_name in ["No Churn", "Churn"]:
-        values = report[class_name]
+    display_metrics(
+        "Candidate B - Stacking Ensemble",
+        results["metrics_b"],
+    )
 
-        print(
-            f"{class_name:<15}"
-            f"{values['precision']:>12.4f}"
-            f"{values['recall']:>10.4f}"
-            f"{values['f1-score']:>11.4f}"
-        )
+    print("\nFINAL MODEL SELECTION")
+    print("=" * 55)
 
-    print("\nEVALUATION ARTIFACTS")
-    print("-" * 45)
-    print(f"Trained model: {results['model_path']}")
-    print(f"Metrics report: {results['report_path']}")
+    print(f"Winner: {results['winner']}")
+    print(f"Model artifact: {results['winner_path']}")
 
-    print("\nModel evaluation completed successfully.")
+    print("\nCOMPARISON REPORT")
+    print("-" * 55)
+    print(f"Saved to: {results['report_path']}")
+
+    print("\nCandidate evaluation completed successfully.")
 
 
 if __name__ == "__main__":

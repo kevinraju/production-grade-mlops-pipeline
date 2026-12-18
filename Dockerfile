@@ -20,8 +20,8 @@ RUN pip install --no-cache-dir --upgrade pip \
 # Copy application source code
 COPY src/ ./src/
 
-# Copy the exported ML model
-COPY models/telecom_churn_classifier_v2.joblib ./models/
+# Copy the version 3 stacking ensemble
+COPY models/candidate_b_stacking_ensemble.joblib ./models/
 
 # Create monitoring directory
 RUN mkdir -p /app/reports/monitoring

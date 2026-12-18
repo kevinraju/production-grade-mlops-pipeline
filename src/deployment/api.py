@@ -7,15 +7,30 @@ from typing import Any
 import joblib
 import pandas as pd
 
-from fastapi import FastAPI, HTTPException
-from fastapi import Request
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
+from prometheus_client import (
+    CONTENT_TYPE_LATEST,
+    generate_latest,
+)
+
 from src.deployment import config
+
 from src.monitoring.monitor import (
     record_prediction,
+    record_feature_observation,
     record_api_request,
     get_monitoring_summary,
+)
+
+from src.monitoring.prometheus_metrics import (
+    API_REQUESTS,
+    API_ERRORS,
+    API_REQUEST_DURATION,
+    CHURN_PREDICTIONS,
+    PREDICTION_DURATION,
 )
 
 
@@ -37,7 +52,7 @@ class PredictionRequest(BaseModel):
 
 @app.middleware("http")
 async def monitor_api_requests(request: Request, call_next):
-    """Measure and record every API request."""
+    """Measure and record every API request except Prometheus scrapes."""
 
     start_time = time.perf_counter()
     status_code = 500
@@ -48,16 +63,39 @@ async def monitor_api_requests(request: Request, call_next):
         return response
 
     finally:
-        latency_ms = (
-            time.perf_counter() - start_time
-        ) * 1000
+        latency_seconds = time.perf_counter() - start_time
+        latency_ms = latency_seconds * 1000
 
-        record_api_request(
-            method=request.method,
-            endpoint=request.url.path,
-            status_code=status_code,
-            latency_ms=latency_ms,
-        )
+        # Avoid counting Prometheus scrapes as application traffic.
+        if request.url.path != "/metrics":
+            method = request.method
+            endpoint = request.url.path
+            status = str(status_code)
+
+            API_REQUESTS.labels(
+                method=method,
+                endpoint=endpoint,
+                status_code=status,
+            ).inc()
+
+            API_REQUEST_DURATION.labels(
+                method=method,
+                endpoint=endpoint,
+            ).observe(latency_seconds)
+
+            if status_code >= 400:
+                API_ERRORS.labels(
+                    method=method,
+                    endpoint=endpoint,
+                    status_code=status,
+                ).inc()
+
+            record_api_request(
+                method=method,
+                endpoint=endpoint,
+                status_code=status_code,
+                latency_ms=latency_ms,
+            )
 
 
 @app.on_event("startup")
@@ -116,6 +154,16 @@ def health():
     }
 
 
+@app.get("/metrics")
+def metrics():
+    """Expose Prometheus metrics."""
+
+    return Response(
+        content=generate_latest(),
+        media_type=CONTENT_TYPE_LATEST,
+    )
+
+
 @app.post("/predict")
 def predict(request: PredictionRequest):
     """Generate churn predictions for customer records."""
@@ -126,10 +174,12 @@ def predict(request: PredictionRequest):
             detail="Model is not loaded.",
         )
 
+    # Validate that every record contains exactly the expected features.
+    required_features = set(expected_features)
+
     for index, record in enumerate(request.records):
 
         supplied_features = set(record.keys())
-        required_features = set(expected_features)
 
         missing_features = sorted(
             required_features - supplied_features
@@ -154,21 +204,36 @@ def predict(request: PredictionRequest):
         columns=expected_features,
     )
 
-    try:
-        start_time = time.perf_counter()
+    start_time = time.perf_counter()
 
+    try:
         predictions = model.predict(input_data)
         probabilities = model.predict_proba(input_data)
 
-        prediction_latency_ms = (
-            time.perf_counter() - start_time
-        ) * 1000
-
     except (TypeError, ValueError) as error:
+
+        prediction_latency_seconds = (
+            time.perf_counter() - start_time
+        )
+
+        PREDICTION_DURATION.observe(
+            prediction_latency_seconds
+        )
+
         raise HTTPException(
             status_code=422,
             detail=f"Invalid feature values: {error}",
         ) from error
+
+    prediction_latency_seconds = (
+        time.perf_counter() - start_time
+    )
+
+    prediction_latency_ms = prediction_latency_seconds * 1000
+
+    PREDICTION_DURATION.observe(
+        prediction_latency_seconds
+    )
 
     classes = list(model.classes_)
 
@@ -181,10 +246,13 @@ def predict(request: PredictionRequest):
 
     results = []
 
-    for prediction, probability_row in zip(
+    # Process each input record alongside its corresponding prediction.
+    for record, prediction, probability_row in zip(
+        request.records,
         predictions,
         probabilities,
     ):
+
         probability_churn = float(
             probability_row[churn_index]
         )
@@ -195,11 +263,23 @@ def predict(request: PredictionRequest):
             "CHURN" if int(prediction) == 1 else "NO_CHURN"
         )
 
+        CHURN_PREDICTIONS.labels(
+            prediction=prediction_label,
+            model_version=config.MODEL_VERSION,
+        ).inc()
+
+        # Preserve prediction metadata in the existing monitoring log.
         record_prediction(
             prediction=prediction_label,
             probability_churn=probability_churn,
             confidence=confidence,
             latency_ms=prediction_latency_ms,
+            model_version=config.MODEL_VERSION,
+        )
+
+        # NEW: Record input features for Evidently AI monitoring.
+        record_feature_observation(
+            features=record,
             model_version=config.MODEL_VERSION,
         )
 
