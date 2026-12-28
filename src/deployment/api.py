@@ -2,7 +2,7 @@
 """FastAPI application for customer churn prediction."""
 
 import time
-from typing import Any
+from typing import Any, Literal
 
 import joblib
 import pandas as pd
@@ -48,6 +48,11 @@ class PredictionRequest(BaseModel):
     """Request containing one or more customer records."""
 
     records: list[dict[str, Any]] = Field(min_length=1)
+
+    observation_source: Literal[
+        "dashboard",
+        "controlled_validation",
+    ] = "dashboard"
 
 
 @app.middleware("http")
@@ -277,10 +282,11 @@ def predict(request: PredictionRequest):
             model_version=config.MODEL_VERSION,
         )
 
-        # NEW: Record input features for Evidently AI monitoring.
+        # Route feature observations to the appropriate log.
         record_feature_observation(
             features=record,
             model_version=config.MODEL_VERSION,
+            source=request.observation_source,
         )
 
         results.append({

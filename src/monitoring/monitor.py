@@ -10,6 +10,7 @@ from src.monitoring.config import (
     PREDICTION_LOG_PATH,
     API_REQUEST_LOG_PATH,
     FEATURE_OBSERVATION_LOG_PATH,
+    CONTROLLED_VALIDATION_LOG_PATH,
 )
 
 
@@ -53,8 +54,9 @@ def record_prediction(
 def record_feature_observation(
     features,
     model_version,
+    source="dashboard",
 ):
-    """Record input features used for a successful prediction."""
+    """Record input features in the appropriate observation log."""
 
     event = {
         "timestamp": datetime.now(timezone.utc).isoformat(),
@@ -62,10 +64,18 @@ def record_feature_observation(
         "features": features,
     }
 
-    _write_log(
-        FEATURE_OBSERVATION_LOG_PATH,
-        event,
-    )
+    if source == "dashboard":
+        log_path = FEATURE_OBSERVATION_LOG_PATH
+
+    elif source == "controlled_validation":
+        log_path = CONTROLLED_VALIDATION_LOG_PATH
+
+    else:
+        raise ValueError(
+            f"Unsupported feature observation source: {source}"
+        )
+
+    _write_log(log_path, event)
 
 
 def record_api_request(

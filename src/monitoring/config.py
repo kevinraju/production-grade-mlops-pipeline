@@ -25,3 +25,8 @@ FEATURE_OBSERVATION_LOG_PATH = (
     MONITORING_DIR
     / "feature_observations.jsonl"
 )
+
+CONTROLLED_VALIDATION_LOG_PATH = (
+    MONITORING_DIR
+    / "controlled_validation_observations.jsonl"
+)

@@ -82,6 +82,7 @@ The project follows a structured machine learning lifecycle.
 - Transform customer attributes into meaningful machine learning features.
 - Prepare 98 input features for model training.
 - Maintain consistent feature representations for model inference.
+- Exclude the customer identifier from model inputs.
 
 ### 4. Model Training and Hyperparameter Tuning
 
@@ -120,16 +121,18 @@ Hyperparameter tuning uses cross-validation to identify suitable model configura
 - Package the model and dependencies into a Docker image.
 - Deploy the prediction service using FastAPI.
 - Expose REST API endpoints for health checks and predictions.
+- Verify the candidate deployment before replacing the running production container.
 
 ### 8. Monitoring and Observability
 
 - Record model predictions and prediction probabilities.
-- Capture production feature observations.
+- Capture feature observations through separate logging sources.
 - Track API requests, errors, and latency.
 - Expose operational metrics through Prometheus and Grafana.
-- Use Evidently for data drift analysis.
+- Use Evidently AI for reference-versus-observation data drift analysis.
+- Run controlled API validation using a separate observation log.
 
-Production drift analysis is currently pending final validation.
+Controlled validation has been completed using 5,000 records against the deployed model. This validates the API and observation-logging workflow, but does not represent actual live customer traffic.
 
 ### 9. Continuous Integration
 
@@ -174,6 +177,8 @@ The feature engineering stage transforms customer information into numerical and
 
 The final model uses 98 input features to predict whether a customer is likely to churn.
 
+The unique customer identifier is retained for identification purposes and excluded from model training and inference features.
+
 ---
 
 ## Model Training
@@ -186,16 +191,7 @@ The training process uses:
 - Validation dataset: 20,000 records.
 - Test dataset: 20,000 records.
 
-### Cross-validation results
-
-| Model | Cross-validation F1-score |
-|---|---:|
-| XGBoost | 0.6400 |
-| Gradient Boosting | 0.6376 |
-| Random Forest | 0.6314 |
-| Logistic Regression | 0.5933 |
-| SVM | 0.5857 |
-| Decision Tree | 0.5722 |
+Cross-validation is used during hyperparameter tuning to identify suitable model configurations. The validation dataset is subsequently used for candidate selection, while the test dataset is reserved for final evaluation.
 
 Two candidates are subsequently prepared for model comparison:
 
@@ -353,6 +349,15 @@ Example request structure:
 
 The example above illustrates the request structure only. Actual requests must contain all 98 expected feature names with compatible values.
 
+The API also supports an optional `observation_source` field:
+
+| Value | Purpose |
+|---|---|
+| `dashboard` | Routes feature observations to the dashboard observation log (default). |
+| `controlled_validation` | Routes feature observations to a separate controlled-validation log. |
+
+This separation prevents controlled validation records from being mixed with dashboard observations.
+
 ### Prediction Response
 
 The API returns:
@@ -389,17 +394,74 @@ The application tracks:
 
 ### Feature Observation Logging
 
-The application records production feature observations containing the actual 98 model input features.
+The application records feature observations containing the actual 98 model input features.
+
+Observation logging supports separate sources:
+
+- Dashboard observations.
+- Controlled-validation observations.
+
+Controlled validation uses a dedicated JSONL file:
+
+`reports/monitoring/controlled_validation_observations.jsonl`
+
+This keeps controlled test records separate from the dashboard observation log.
+
+### Controlled API Validation
+
+A controlled validation run was performed against the deployed API using the selected model version 4.
+
+| Validation Property | Result |
+|---|---|
+| Model version | 4 |
+| Validation records | 5,000 |
+| Batch size | 250 |
+| Successful API batches | 20 |
+| Logged observations | 5,000 |
+| Expected input features | 98 |
+| Invalid observation schemas | 0 |
+| Incorrect model versions | 0 |
+
+The validation process used records sampled from the cleaned dataset, excluding the reference sample. Requests were submitted to the deployed API through the `/predict` endpoint.
+
+The validation summary is saved in:
+
+`reports/validation/controlled_validation_summary.json`
+
+### Controlled Data Drift Analysis
+
+Evidently AI was used to compare the 5,000 controlled-validation observations against a 20,000-record reference dataset.
+
+The report is available at:
+
+`reports/evidently/controlled_validation_data_drift_report.html`
+
+**Results:**
+
+| Property | Result |
+|---|---|
+| Reference records | 20,000 |
+| Controlled-validation records | 5,000 |
+| Features analyzed | 98 |
+| Individually drifted features | 1 |
+| Drifted feature share | 1.02% |
+| Overall dataset drift | Not detected |
+
+The `recv_sms_Mean` feature was individually flagged by Evidently. Its distribution contains mostly zero values, with a small number of unusually high values in the source dataset.
+
+Despite this individual feature flag, the overall dataset drift test did not detect drift. The observed drift share of 1.02% remained below the configured dataset-level threshold of 50%.
+
+This result demonstrates successful controlled drift analysis. It does not establish that live production customer data is stable or drift-free.
 
 ### Monitoring Technologies
 
 - **Prometheus:** Collects operational metrics.
 - **Grafana:** Provides monitoring dashboards.
-- **Evidently AI:** Supports reference-versus-production data drift analysis.
+- **Evidently AI:** Supports reference-versus-observation data drift analysis.
 
-Feature observation logging and API monitoring have been verified locally.
+Feature observation logging, API monitoring, controlled API validation, and controlled data drift analysis have been verified locally.
 
-Production drift analysis is still pending final validation against an appropriate reference dataset.
+Actual live production drift validation remains pending the availability of representative live customer traffic.
 
 ---
 
@@ -428,7 +490,7 @@ The workflow is configured to run when changes are pushed to the repository or w
 
 [View GitHub Actions Workflows](https://github.com/kevinraju/production-grade-mlops-pipeline/actions)
 
-The latest workflow successfully completed its configured automated checks, including the API tests and Docker image build.
+The latest recorded workflow successfully completed its configured automated checks, including the API tests and Docker image build.
 
 ---
 
@@ -461,12 +523,25 @@ production-grade-mlops-pipeline/
 │
 ├── reports/
 │   ├── evaluation/
-│   └── evidently/
+│   │   ├── candidate_comparison.json
+│   │   └── metrics.json
+│   │
+│   ├── evidently/
+│   │   └── controlled_validation_data_drift_report.html
+│   │
+│   ├── monitoring/
+│   │   └── controlled_validation_observations.jsonl
+│   │
+│   └── validation/
+│       └── controlled_validation_summary.json
 │
 ├── scripts/
 │   ├── run_training.py
 │   ├── run_evaluation.py
 │   ├── run_registration.py
+│   ├── run_production_drift_report.py
+│   ├── run_controlled_validation.py
+│   ├── run_controlled_validation_drift_report.py
 │   └── deploy_local.ps1
 │
 ├── src/
@@ -513,7 +588,9 @@ production-grade-mlops-pipeline/
 | Prometheus and Grafana integration | Configured |
 | Automated API tests | 8 tests passing |
 | GitHub Actions CI | Successful |
-| Production data drift validation | Pending |
+| Controlled API validation | Completed – 5,000 records |
+| Controlled data drift analysis | Completed |
+| Live production data drift validation | Pending representative live traffic |
 | Automated model retraining | Planned |
 | Cloud deployment | Planned |
 
@@ -523,7 +600,7 @@ production-grade-mlops-pipeline/
 
 - Automated model retraining and validation.
 - Advanced model performance monitoring.
-- Production data drift detection and alerting.
+- Live production data drift detection and alerting.
 - Persistent storage for production API monitoring logs.
 - Improved monitoring dashboards and alerting.
 - Cloud-based deployment.

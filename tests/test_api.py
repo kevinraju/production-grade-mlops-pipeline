@@ -45,6 +45,14 @@ def mock_api(monkeypatch):
         lambda **kwargs: None,
     )
 
+    # Prevent synthetic test features from contaminating
+    # the real Evidently feature observation log.
+    monkeypatch.setattr(
+        api,
+        "record_feature_observation",
+        lambda **kwargs: None,
+    )
+
     monkeypatch.setattr(
         api,
         "get_monitoring_summary",

@@ -19,6 +19,19 @@ $ProductionPort = 8000
 
 $ExpectedModelName = "telecom-churn-classifier"
 
+# Persistent monitoring storage
+$MonitoringDir = Join-Path $ProjectRoot "reports\monitoring"
+
+if (-not (Test-Path $MonitoringDir)) {
+    New-Item -ItemType Directory -Path $MonitoringDir -Force | Out-Null
+}
+
+if (-not (Test-Path $MonitoringDir -PathType Container)) {
+    throw "Monitoring directory is unavailable: $MonitoringDir"
+}
+
+Write-Host "Monitoring storage: $MonitoringDir" -ForegroundColor Green
+
 # Require the version produced by the latest MLflow registration.
 $ExpectedModelVersion = $env:MODEL_VERSION
 
@@ -171,6 +184,7 @@ try {
         --name $CandidateContainer `
         -p "${CandidatePort}:8000" `
         -e "MODEL_VERSION=$ExpectedModelVersion" `
+        --mount "type=bind,source=$MonitoringDir,target=/app/reports/monitoring" `
         --restart unless-stopped `
         $ImageName
 
@@ -238,6 +252,7 @@ try {
         --name $ContainerName `
         -p "${ProductionPort}:8000" `
         -e "MODEL_VERSION=$ExpectedModelVersion" `
+        --mount "type=bind,source=$MonitoringDir,target=/app/reports/monitoring" `
         --restart unless-stopped `
         $ImageName
 
@@ -259,24 +274,15 @@ try {
     Write-Host "Model version $ExpectedModelVersion is running." -ForegroundColor Green
 
     # ======================================
-    # STEP 8: REMOVE BACKUP AFTER SUCCESS
+    # STEP 8: PRESERVE BACKUP AFTER SUCCESS
     # ======================================
 
     if ($OldContainerMoved) {
-
-        Write-Host "`nRemoving old backup container..." -ForegroundColor Cyan
-
-        docker rm $BackupContainer
-
-        if ($LASTEXITCODE -eq 0) {
-            $OldContainerMoved = $false
-            Write-Host "Old backup removed." -ForegroundColor Green
-        }
-        else {
-            Write-Warning "Deployment succeeded, but backup cleanup failed. The backup container has been preserved."
-        }
+        Write-Host ""
+        Write-Host "Previous production container retained for rollback."
+        Write-Host "Backup container: $BackupContainer"
+        Write-Warning "Remove it manually after controlled validation succeeds."
     }
-
     # ======================================
     # DEPLOYMENT SUCCESS
     # ======================================
@@ -289,6 +295,7 @@ try {
     Write-Host "Model: $ExpectedModelName"
     Write-Host "Model Version: $ExpectedModelVersion"
     Write-Host "Artifact: $ModelPath"
+    Write-Host "Monitoring storage: $MonitoringDir"
 
 }
 catch {

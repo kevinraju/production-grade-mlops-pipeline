@@ -50,3 +50,16 @@ api_test_request.json
 # Runtime monitoring data and generated reports
 reports/monitoring/*.jsonl
 reports/monitoring/monitoring_summary.json
+
+# Generated monitoring and validation outputs
+reports/monitoring/
+reports/validation/
+reports/evidently/*.html
+
+# Local backups
+backups/
+*.backup
+*.backup2
+
+# Dashboard backups
+dashboard/app_backup.py
