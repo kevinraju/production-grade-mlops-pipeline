@@ -1,4 +1,4 @@
-
+﻿
 name: Customer Churn CI
 
 on:
@@ -39,3 +39,55 @@ jobs:
       - name: Build Docker image
         run: |
           docker build -t customer-churn-api:ci .
+
+      - name: Start temporary API container
+        run: |
+          docker run -d \
+            --name customer-churn-ci \
+            -p 8001:8000 \
+            -e MODEL_VERSION=4 \
+            customer-churn-api:ci
+
+      - name: Run Docker health smoke test
+        run: |
+          response=""
+
+          for attempt in {1..30}; do
+            response="$(curl -fsS http://127.0.0.1:8001/health 2>/dev/null || true)"
+
+            if [ -n "$response" ]; then
+              echo "API health endpoint responded successfully."
+              break
+            fi
+
+            echo "Waiting for API startup... attempt $attempt/30"
+            sleep 2
+          done
+
+          if [ -z "$response" ]; then
+            echo "API failed to become healthy."
+            docker logs customer-churn-ci
+            exit 1
+          fi
+
+          echo "$response"
+
+          python -c '
+          import json
+          import sys
+
+          health = json.loads(sys.argv[1])
+
+          assert health["status"] == "healthy", health
+          assert health["model_loaded"] is True, health
+          assert health["model_version"] == "4", health
+
+          print("Docker smoke test passed.")
+          print("Model loaded:", health["model_loaded"])
+          print("Model version:", health["model_version"])
+          ' "$response"
+
+      - name: Remove temporary API container
+        if: always()
+        run: |
+          docker rm -f customer-churn-ci || true
